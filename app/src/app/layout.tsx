@@ -60,7 +60,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#faf6ee",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -71,7 +71,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col bg-white font-sans text-neutral-900">
+      <body className="flex min-h-full flex-col bg-[#faf6ee] font-sans text-[#14201c]">
         <Providers>
           <SiteHeader />
           <main className="flex-1">{children}</main>

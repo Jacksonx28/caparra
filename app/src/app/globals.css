@@ -1,8 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Pine and Cream: cream ground, deep pine ink. Amber is not a theme
+     colour; it is reserved for the moments the guarantee acts (the band
+     floor, the pool, the top up) and appears only there. */
+  --background: #faf6ee;
+  --foreground: #14201c;
 }
 
 @theme inline {

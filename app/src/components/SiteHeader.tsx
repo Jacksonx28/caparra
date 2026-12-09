@@ -20,7 +20,7 @@ const LINKS = [
 export default function SiteHeader() {
   const pathname = usePathname();
   return (
-    <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 pt-[env(safe-area-inset-top)]">
+    <header className="sticky top-0 z-40 border-b border-[#e7dec9] bg-[#faf6ee]/95 pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2 text-neutral-900">
           <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-700 text-white">
