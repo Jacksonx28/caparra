@@ -121,14 +121,14 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
   }
 
   return (
-    <div className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6">
-      <p className="text-sm text-neutral-500">Payment request</p>
-      <h1 className="mt-1 text-3xl font-semibold tabular-nums text-balance text-neutral-900">
+    <div className="rounded-3xl border border-line bg-paper p-4 sm:p-6">
+      <p className="text-sm text-ink-faint">Payment request</p>
+      <h1 className="mt-1 font-display text-4xl font-semibold tabular-nums text-balance text-ink">
         {fmtNgn(quote.notionalNgn, quote.displayScale)}
       </h1>
-      <p className="mt-2 max-w-lg text-pretty text-neutral-600">
+      <p className="mt-2 max-w-lg text-pretty text-ink-soft">
         The merchant is paid in full at checkout:{" "}
-        <strong className="tabular-nums text-neutral-900">
+        <strong className="tabular-nums text-ink">
           {fmtToken(quote.tokenAmount, meta.symbol, quote.displayScale)}
         </strong>{" "}
         goes directly to the merchant&apos;s wallet ({shortAddr(quote.merchant, 6)}). Nothing is
@@ -137,20 +137,20 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
       </p>
 
       <dl className="mt-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        <div className="rounded-xl bg-neutral-50 p-3">
-          <dt className="text-neutral-500">Quoted rate</dt>
+        <div className="rounded-xl bg-cream p-3">
+          <dt className="text-ink-faint">Quoted rate</dt>
           <dd className="mt-0.5 font-medium tabular-nums">{fmtRate(rateFromScaled(quote.quoteRateScaled))}</dd>
         </div>
-        <div className="rounded-xl bg-neutral-50 p-3">
-          <dt className="text-neutral-500">Band floor</dt>
+        <div className="rounded-xl bg-cream p-3">
+          <dt className="text-ink-faint">Band floor</dt>
           <dd className="mt-0.5 font-medium tabular-nums">{fmtRate(floorRate)}</dd>
         </div>
-        <div className="rounded-xl bg-neutral-50 p-3">
-          <dt className="text-neutral-500">Window</dt>
+        <div className="rounded-xl bg-cream p-3">
+          <dt className="text-ink-faint">Window</dt>
           <dd className="mt-0.5 font-medium tabular-nums">{fmtCountdown(quote.windowEnd)}</dd>
         </div>
-        <div className="rounded-xl bg-neutral-50 p-3">
-          <dt className="text-neutral-500">State</dt>
+        <div className="rounded-xl bg-cream p-3">
+          <dt className="text-ink-faint">State</dt>
           <dd className="mt-0.5 font-medium capitalize">{quote.paymentRegistered ? "paid" : quote.state}</dd>
         </div>
       </dl>
@@ -162,15 +162,15 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
             <img
               src={qr}
               alt="Solana Pay QR code for this payment"
-              className="size-[180px] shrink-0 rounded-xl border border-neutral-200"
+              className="size-[180px] shrink-0 rounded-xl border border-line"
             />
           )}
           <div className="flex flex-col items-start gap-3">
-            <p className="text-sm text-pretty text-neutral-600">
+            <p className="text-sm text-pretty text-ink-soft">
               Scan the QR with any Solana wallet, or connect a wallet here and pay. The wallet must
               hold devnet {meta.symbol} for this demo payment.
             </p>
-            <div className="[&_.wallet-adapter-button]:rounded-full [&_.wallet-adapter-button]:bg-neutral-900">
+            <div className="[&_.wallet-adapter-button]:rounded-full [&_.wallet-adapter-button]:bg-ink">
               <WalletMultiButton />
             </div>
             {wallet.publicKey && (
@@ -178,7 +178,7 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
                 type="button"
                 onClick={pay}
                 disabled={phase === "paying" || phase === "registering"}
-                className="rounded-full bg-emerald-700 px-5 py-3 font-medium text-white disabled:opacity-50"
+                className="rounded-full bg-pine px-5 py-3 font-semibold text-paper hover:bg-pine-deep disabled:opacity-50"
               >
                 {phase === "paying"
                   ? "Paying…"
@@ -191,25 +191,25 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
               <button
                 type="button"
                 onClick={() => register(paySig).catch((err) => setMessage(err instanceof Error ? err.message : "Registration failed"))}
-                className="rounded-full border border-neutral-300 px-5 py-2.5 text-sm font-medium text-neutral-800"
+                className="rounded-full border border-line px-5 py-2.5 text-sm font-medium text-ink"
               >
                 Retry recording the payment
               </button>
             )}
             {message && (
-              <p role={phase === "payError" || phase === "registerError" ? "alert" : undefined} className="text-sm text-neutral-700">
+              <p role={phase === "payError" || phase === "registerError" ? "alert" : undefined} className="text-sm text-ink">
                 {message}
               </p>
             )}
             {paySig && (
-              <a href={explorerTx(paySig)} target="_blank" rel="noreferrer" className="text-sm text-emerald-700 underline-offset-2 hover:underline">
+              <a href={explorerTx(paySig)} target="_blank" rel="noreferrer" className="text-sm text-pine underline-offset-2 hover:underline">
                 Payment transaction
               </a>
             )}
           </div>
         </div>
       ) : (
-        <div className="mt-6 rounded-xl bg-neutral-50 p-4 text-sm text-neutral-700">
+        <div className="mt-6 rounded-xl bg-cream p-4 text-sm text-ink">
           {windowPassed && quote.state === "open" && !quote.paymentRegistered ? (
             <p>
               This link&apos;s window has closed with no payment made. The keeper will expire the
@@ -219,7 +219,7 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
           ) : quote.paymentRegistered ? (
             <p>
               This link has been paid in full. The keeper settles it when the window closes, and the{" "}
-              <Link href={`/receipts/${quote.pubkey}`} className="text-emerald-700 underline-offset-2 hover:underline">
+              <Link href={`/receipts/${quote.pubkey}`} className="text-pine underline-offset-2 hover:underline">
                 public receipt
               </Link>{" "}
               carries both rates and the maths.
@@ -227,7 +227,7 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
           ) : (
             <p>
               This link is {quote.state}. See its{" "}
-              <Link href={`/receipts/${quote.pubkey}`} className="text-emerald-700 underline-offset-2 hover:underline">
+              <Link href={`/receipts/${quote.pubkey}`} className="text-pine underline-offset-2 hover:underline">
                 public receipt
               </Link>
               .
@@ -235,7 +235,7 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
           )}
         </div>
       )}
-      <p className="mt-4 text-xs text-neutral-500">
+      <p className="mt-4 text-xs text-ink-faint">
         Rates by CoinGecko. This is a devnet demo: amounts are devnet tokens, and the quote was
         issued by the Caparra service wallet acting as the demo merchant.
       </p>

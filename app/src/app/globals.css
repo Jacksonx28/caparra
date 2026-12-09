@@ -1,18 +1,35 @@
 @import "tailwindcss";
 
+/* Caparra: cream paper, pine ink, one ochre floor.
+   The palette comes from the logo. Pine is the brand and the rate line;
+   ochre is the floor of the merchant's band, and it only appears where the
+   guarantee is at work (the floor, the pool, a top-up). */
 :root {
-  /* Pine and Cream: cream ground, deep pine ink. Amber is not a theme
-     colour; it is reserved for the moments the guarantee acts (the band
-     floor, the pool, the top up) and appears only there. */
-  --background: #faf6ee;
-  --foreground: #14201c;
+  --background: #f7ecd2;
+  --foreground: #16241d;
 }
 
 @theme inline {
+  --color-cream: #f7ecd2;
+  --color-cream-deep: #efe0bd;
+  --color-paper: #fffaf0;
+  --color-ink: #16241d;
+  --color-ink-soft: #4b5a51;
+  --color-ink-faint: #616c65;
+  --color-line: #e3d2ab;
+  --color-line-soft: #eee2c5;
+  --color-pine: #1f6b45;
+  --color-pine-deep: #14462f;
+  --color-pine-wash: #e4eedd;
+  --color-ochre: #dc9a22;
+  --color-ochre-deep: #8f5c08;
+  --color-ochre-wash: #f8e3b4;
+  --color-danger: #a8321f;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-figures);
 }
 
 body {
@@ -20,7 +37,37 @@ body {
   color: var(--foreground);
 }
 
-/* Wallet adapter modal sits above the sticky header. */
+/* The floor: an ochre rule under a heading, the logo's bar. */
+.floor-rule {
+  display: block;
+  height: 6px;
+  width: 4.5rem;
+  background: var(--color-ochre);
+}
+
+/* Wallet adapter: modal above the sticky header, buttons in house style. */
 .wallet-adapter-modal-wrapper {
   z-index: 50;
+}
+.wallet-adapter-button {
+  font-family: var(--font-body) !important;
+  font-weight: 600 !important;
+}
+.wallet-adapter-button-trigger {
+  background-color: var(--color-ink) !important;
+}
+.wallet-adapter-button-trigger:not([disabled]):hover {
+  background-color: var(--color-pine-deep) !important;
+}
+
+/* The hero film: step panels cross-fade with transform and opacity only. */
+.hero-step {
+  transition:
+    opacity 260ms ease-out,
+    transform 260ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-step {
+    transition: none;
+  }
 }

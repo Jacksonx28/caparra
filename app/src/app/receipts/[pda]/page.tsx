@@ -42,7 +42,7 @@ export default async function ReceiptPage({
   const quote = await getQuote(pda).catch(() => undefined);
   if (!quote) notFound();
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
+    <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
       <ReceiptDetail initialQuote={quote} />
     </div>
   );

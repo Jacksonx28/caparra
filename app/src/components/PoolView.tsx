@@ -9,12 +9,12 @@ import { LedgerList } from "./Ledger";
 function AddressRow({ label, value }: { label: string; value: string }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2">
-      <span className="text-sm text-neutral-500">{label}</span>
+      <span className="text-sm text-ink-faint">{label}</span>
       <a
         href={explorerAddress(value)}
         target="_blank"
         rel="noreferrer"
-        className="font-mono text-sm text-emerald-700 underline-offset-2 hover:underline"
+        className="font-mono text-sm text-pine underline-offset-2 hover:underline"
       >
         {shortAddr(value, 8)}
       </a>
@@ -30,45 +30,45 @@ export default function PoolView() {
   return (
     <div className="space-y-4">
       <section aria-label="Pool figures" className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-neutral-200 bg-white p-4">
-          <p className="text-sm text-neutral-500">Quotes written</p>
-          <p className="mt-1 text-3xl font-semibold tabular-nums text-neutral-900">
+        <div className="rounded-3xl border border-line bg-paper p-4">
+          <p className="text-sm text-ink-faint">Quotes written</p>
+          <p className="mt-1 text-3xl font-semibold tabular-nums text-ink">
             {data ? totalQuotes : "…"}
           </p>
-          <p className="mt-1 text-xs text-neutral-500">Read live from the chain.</p>
+          <p className="mt-1 text-xs text-ink-faint">Read live from the chain.</p>
         </div>
-        <div className="rounded-2xl border border-neutral-200 bg-white p-4 sm:col-span-2">
-          <p className="text-sm text-neutral-500">What the pools hold and owe</p>
+        <div className="rounded-3xl border border-line bg-paper p-4 sm:col-span-2">
+          <p className="text-sm text-ink-faint">What the pools hold and owe</p>
           {data ? (
             <ul className="mt-1 space-y-1">
               {data.pools.map((p) => {
                 const meta = tokenMeta(p.mint);
                 return (
-                  <li key={p.pubkey} className="flex flex-wrap gap-x-2 text-sm tabular-nums text-neutral-700">
-                    <strong className="text-neutral-900">{meta.symbol} pool:</strong>
+                  <li key={p.pubkey} className="flex flex-wrap gap-x-2 text-sm tabular-nums text-ink">
+                    <strong className="text-ink">{meta.symbol} pool:</strong>
                     holds {fmtToken(p.vaultBalance, meta.symbol, meta.displayScale)}, cover reserved{" "}
                     {fmtToken(p.openExposure, meta.symbol, meta.displayScale)}, paid out so far{" "}
                     {fmtToken(p.totalPaidOut, meta.symbol, meta.displayScale)}
-                    {meta.rehearsalMint && <span className="text-amber-700">(rehearsal mint)</span>}
+                    {meta.rehearsalMint && <span className="text-ochre-deep">(rehearsal mint)</span>}
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="mt-1 text-sm text-neutral-500">{error ? "Pool figures are not loading right now." : "Reading the chain…"}</p>
+            <p className="mt-1 text-sm text-ink-faint">{error ? "Pool figures are not loading right now." : "Reading the chain…"}</p>
           )}
         </div>
       </section>
 
-      <section aria-label="Live guarantee ledger" className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-neutral-900">
+      <section aria-label="Live guarantee ledger" className="rounded-3xl border border-line bg-paper p-4 sm:p-6">
+        <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
           <span className="relative flex size-2">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-            <span className="relative inline-flex size-2 rounded-full bg-emerald-600" />
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-pine-wash0 opacity-60" />
+            <span className="relative inline-flex size-2 rounded-full bg-pine" />
           </span>
           Live guarantee ledger
         </h2>
-        <p className="mt-1 text-sm text-pretty text-neutral-600">
+        <p className="mt-1 text-sm text-pretty text-ink-soft">
           Every checkout, breach, payout and keeper snapshot, as it happens. The board is seeded
           from the real devnet rehearsal runs of 9 Dec 2026, labelled as rehearsal records, and new
           quotes stream in from the chain itself.
@@ -77,11 +77,11 @@ export default function PoolView() {
       </section>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <section aria-label="How the keeper is trusted" className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
-          <h2 className="flex items-center gap-2 font-semibold text-neutral-900">
-            <i className="fa-solid fa-eye text-emerald-700" aria-hidden /> Who watches the rate
+        <section aria-label="How the keeper is trusted" className="rounded-3xl border border-line bg-paper p-4 sm:p-5">
+          <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
+            <i className="fa-solid fa-eye text-pine" aria-hidden /> Who watches the rate
           </h2>
-          <div className="mt-2 space-y-2 text-sm text-pretty text-neutral-600">
+          <div className="mt-2 space-y-2 text-sm text-pretty text-ink-soft">
             <p>
               One keeper service watches the quotes. In this first version the keeper is a trusted
               rate reader, and that is stated plainly rather than dressed up: what keeps it honest
@@ -102,11 +102,11 @@ export default function PoolView() {
           </div>
         </section>
 
-        <section aria-label="Program addresses" className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
-          <h2 className="flex items-center gap-2 font-semibold text-neutral-900">
-            <i className="fa-solid fa-link text-emerald-700" aria-hidden /> Onchain addresses
+        <section aria-label="Program addresses" className="rounded-3xl border border-line bg-paper p-4 sm:p-5">
+          <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
+            <i className="fa-solid fa-link text-pine" aria-hidden /> Onchain addresses
           </h2>
-          <ul className="divide-y divide-neutral-100">
+          <ul className="divide-y divide-line-soft">
             <AddressRow label="Program" value={PROGRAM_ID} />
             {data?.pools.map((p) => {
               const meta = tokenMeta(p.mint);
@@ -119,7 +119,7 @@ export default function PoolView() {
               );
             })}
           </ul>
-          <p className="mt-2 text-xs text-neutral-500">
+          <p className="mt-2 text-xs text-ink-faint">
             Solana devnet. The pools are seeded with devnet funds for the demo, and demo quotes are
             labelled as such on their receipts.
           </p>

@@ -1,17 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Bricolage_Grotesque, Hanken_Grotesk, JetBrains_Mono } from "next/font/google";
 import Providers from "@/components/Providers";
 import SiteHeader from "@/components/SiteHeader";
+import SiteFooter from "@/components/SiteFooter";
 import "./globals.css";
 import "@fortawesome/fontawesome-free/css/all.min.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Display: Bricolage Grotesque, a grotesque with ink traps and some hand in
+// it. Body: Hanken Grotesk. Figures: JetBrains Mono, for rates and amounts.
+const display = Bricolage_Grotesque({
+  variable: "--font-display",
+  subsets: ["latin"],
+  axes: ["opsz"],
+});
+
+const body = Hanken_Grotesk({
+  variable: "--font-body",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const figures = JetBrains_Mono({
+  variable: "--font-figures",
   subsets: ["latin"],
 });
 
@@ -39,7 +48,7 @@ export const metadata: Metadata = {
         url: "/og.png",
         width: 1200,
         height: 630,
-        alt: "Caparra. A price line swings, a naira price tag stays steady, and the guarantee pool fills the gap when the rate slips.",
+        alt: "Caparra. A paper market stall, the real SOL to naira rate as a green ribbon, the ochre floor of the merchant's band, and the green arc that carries the top-up from the guarantee pool back to the stall.",
       },
     ],
   },
@@ -60,7 +69,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#faf6ee",
+  themeColor: "#f7ecd2",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -70,17 +79,12 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col bg-[#faf6ee] font-sans text-[#14201c]">
+    <html lang="en" className={`${display.variable} ${body.variable} ${figures.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col bg-cream font-sans text-ink">
         <Providers>
           <SiteHeader />
           <main className="flex-1">{children}</main>
-          <footer className="border-t border-neutral-200 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-            <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-neutral-500 sm:px-6">
-              <p>Caparra runs on Solana devnet. Rates and market data by CoinGecko.</p>
-              <p>The merchant is paid in full at checkout. The pool only tops up later if the rate slips.</p>
-            </div>
-          </footer>
+          <SiteFooter />
         </Providers>
       </body>
     </html>

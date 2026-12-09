@@ -109,21 +109,21 @@ export default function QuoteForm() {
   }
 
   return (
-    <section aria-label="Create a payment link" className="mx-auto w-full max-w-5xl px-4 sm:px-6">
-      <div className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6">
-        <h2 className="text-xl font-semibold text-balance text-neutral-900">
-          Create a payment link
+    <section aria-label="Create a payment link">
+      <div className="rounded-3xl border border-line bg-paper p-4 sm:p-6">
+        <h2 className="font-display text-2xl font-semibold text-balance text-ink">
+          Write the quote
         </h2>
-        <p className="mt-1 text-sm text-pretty text-neutral-600">
+        <p className="mt-1 text-sm text-pretty text-ink-soft">
           The merchant is paid in full at checkout. The pool only tops up later if the rate slips
           past the band. The protected quantity is the NGN value, not an exact USDC amount.
         </p>
 
         <form onSubmit={submit} className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="block">
-            <span className="text-sm font-medium text-neutral-700">Amount in naira</span>
-            <span className="mt-1 flex items-center rounded-xl border border-neutral-300 px-3 focus-within:border-emerald-600">
-              <span className="text-neutral-500">₦</span>
+            <span className="text-sm font-medium text-ink">Amount in naira</span>
+            <span className="mt-1 flex items-center rounded-xl border border-line px-3 focus-within:border-pine focus-within:ring-2 focus-within:ring-pine/20">
+              <span className="text-ink-faint">₦</span>
               <input
                 inputMode="numeric"
                 value={amount}
@@ -135,7 +135,7 @@ export default function QuoteForm() {
           </label>
 
           <label className="block">
-            <span className="text-sm font-medium text-neutral-700">Paid in</span>
+            <span className="text-sm font-medium text-ink">Paid in</span>
             <span className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Token">
               {CREATABLE_MINTS.map((m) => (
                 <button
@@ -147,8 +147,8 @@ export default function QuoteForm() {
                   className={cn(
                     "rounded-xl border px-3 py-2.5 text-sm font-medium",
                     mint === m
-                      ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-                      : "border-neutral-300 text-neutral-600",
+                      ? "border-pine bg-pine text-paper"
+                      : "border-line text-ink-soft",
                   )}
                 >
                   {TOKENS[m].symbol}
@@ -158,13 +158,13 @@ export default function QuoteForm() {
           </label>
 
           <label className="block">
-            <span className="text-sm font-medium text-neutral-700">
+            <span className="text-sm font-medium text-ink">
               Band: the slip you accept before the pool steps in
             </span>
             <select
               value={bandBps}
               onChange={(e) => setBandBps(Number(e.target.value))}
-              className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5"
+              className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/20"
               aria-label="Band in percent"
             >
               {BANDS.map((b) => (
@@ -178,11 +178,11 @@ export default function QuoteForm() {
           </label>
 
           <label className="block">
-            <span className="text-sm font-medium text-neutral-700">Cover window</span>
+            <span className="text-sm font-medium text-ink">Cover window</span>
             <select
               value={windowSeconds}
               onChange={(e) => setWindowSeconds(Number(e.target.value))}
-              className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5"
+              className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/20"
               aria-label="Cover window"
             >
               {WINDOWS.map((w) => (
@@ -194,10 +194,10 @@ export default function QuoteForm() {
             </select>
           </label>
 
-          <div className="rounded-xl bg-neutral-50 p-3 sm:col-span-2">
+          <div className="rounded-xl bg-cream p-3 sm:col-span-2">
             {rate ? (
               <>
-                <p className="text-sm text-neutral-700">
+                <p className="text-sm text-ink">
                   At {fmtRate(rate)} per {meta.symbol} (CoinGecko, live), the buyer pays{" "}
                   <strong className="tabular-nums">{fmtToken(tokenAmount, meta.symbol)}</strong>.
                   Your cover costs{" "}
@@ -210,12 +210,12 @@ export default function QuoteForm() {
                   type="button"
                   onClick={() => setShowWorking(!showWorking)}
                   aria-expanded={showWorking}
-                  className="mt-1 text-sm text-emerald-700 underline-offset-2 hover:underline"
+                  className="mt-1 text-sm text-pine underline-offset-2 hover:underline"
                 >
                   {showWorking ? "Hide" : "See"} how the cover price is worked out
                 </button>
                 {showWorking && (
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-neutral-600">
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-soft">
                     {derivation.explanation.map((line) => (
                       <li key={line}>{line}</li>
                     ))}
@@ -227,12 +227,12 @@ export default function QuoteForm() {
                 )}
               </>
             ) : (
-              <p className="text-sm text-neutral-500">Reading the live CoinGecko rate…</p>
+              <p className="text-sm text-ink-faint">Reading the live CoinGecko rate…</p>
             )}
           </div>
 
           {error && (
-            <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 sm:col-span-2">
+            <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger sm:col-span-2">
               {error}
             </p>
           )}
@@ -240,11 +240,11 @@ export default function QuoteForm() {
           <button
             type="submit"
             disabled={busy || !rate || notional <= 0}
-            className="rounded-full bg-emerald-700 px-5 py-3 font-medium text-white disabled:opacity-50 sm:col-span-2"
+            className="rounded-full bg-pine px-5 py-3 font-semibold text-paper hover:bg-pine-deep disabled:opacity-50 sm:col-span-2"
           >
             {busy ? "Writing the quote onchain…" : "Create the payment link"}
           </button>
-          <p className="text-xs text-neutral-500 sm:col-span-2">
+          <p className="text-xs text-ink-faint sm:col-span-2">
             Demo honesty: on this devnet demo the Caparra service wallet signs as the merchant and
             pays the premium from its own account, so you can watch a full quote without connecting
             anything. In production the merchant signs from their own wallet.
@@ -252,9 +252,9 @@ export default function QuoteForm() {
         </form>
 
         {issued && (
-          <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
-            <h3 className="flex items-center gap-2 font-semibold text-neutral-900">
-              <i className="fa-solid fa-link text-emerald-700" aria-hidden />
+          <div className="mt-6 rounded-2xl border border-pine/30 bg-pine-wash p-4">
+            <h3 className="flex items-center gap-2 font-semibold text-ink">
+              <i className="fa-solid fa-link text-pine" aria-hidden />
               Your payment link is live
             </h3>
             <div className="mt-3 flex flex-col gap-4 sm:flex-row">
@@ -263,11 +263,11 @@ export default function QuoteForm() {
                 <img
                   src={qr}
                   alt="Solana Pay QR code for this payment link"
-                  className="size-[180px] shrink-0 rounded-xl border border-neutral-200 bg-white"
+                  className="size-[180px] shrink-0 rounded-xl border border-line bg-paper"
                 />
               )}
               <div className="min-w-0 flex-1 space-y-3 text-sm">
-                <p className="text-neutral-700">
+                <p className="text-ink">
                   The buyer pays{" "}
                   <strong className="tabular-nums">{fmtToken(issued.tokenAmount, issued.symbol)}</strong>{" "}
                   for a {""}
@@ -283,14 +283,14 @@ export default function QuoteForm() {
                   <CopyRow label="Blink" value={blinkUrl} copied={copied === "blink"} onCopy={() => copy(blinkUrl, "blink")} />
                   <CopyRow label="Solana Pay" value={solanaPayUrl} copied={copied === "pay"} onCopy={() => copy(solanaPayUrl, "pay")} />
                 </div>
-                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-neutral-500">
-                  <Link href={issued.payPath} className="text-emerald-700 underline-offset-2 hover:underline">
+                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-faint">
+                  <Link href={issued.payPath} className="text-pine underline-offset-2 hover:underline">
                     Open the buyer view
                   </Link>
-                  <a href={explorerTx(issued.signature)} target="_blank" rel="noreferrer" className="text-emerald-700 underline-offset-2 hover:underline">
+                  <a href={explorerTx(issued.signature)} target="_blank" rel="noreferrer" className="text-pine underline-offset-2 hover:underline">
                     Quote transaction
                   </a>
-                  <Link href={`/receipts/${issued.quotePda}`} className="text-emerald-700 underline-offset-2 hover:underline">
+                  <Link href={`/receipts/${issued.quotePda}`} className="text-pine underline-offset-2 hover:underline">
                     Receipt
                   </Link>
                 </p>
@@ -316,15 +316,15 @@ function CopyRow({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-24 shrink-0 text-xs font-medium text-neutral-500">{label}</span>
-      <code className="min-w-0 flex-1 truncate rounded-lg bg-white px-2 py-1.5 text-xs text-neutral-700">
+      <span className="w-24 shrink-0 text-xs font-medium text-ink-faint">{label}</span>
+      <code className="min-w-0 flex-1 truncate rounded-lg bg-paper px-2 py-1.5 text-xs text-ink">
         {value}
       </code>
       <button
         type="button"
         onClick={onCopy}
         aria-label={`Copy ${label}`}
-        className="shrink-0 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-neutral-700"
+        className="shrink-0 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-xs text-ink"
       >
         <i className={copied ? "fa-solid fa-check" : "fa-regular fa-copy"} aria-hidden />{" "}
         {copied ? "Copied" : "Copy"}

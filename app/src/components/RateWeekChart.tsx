@@ -14,6 +14,7 @@ import { useChart } from "@/lib/hooks";
 import { fmtRate } from "@/lib/format";
 import { computeWeekStats, fmtDay, type WeekStats } from "@/lib/weekStats";
 import snapshot from "@/lib/rateWeek.json";
+import { SectionHead } from "./SectionHead";
 
 const W = 1000;
 const H = 320;
@@ -68,89 +69,87 @@ export default function RateWeekChart() {
   const fall = stats.biggestFall;
 
   return (
-    <section aria-label="The real SOL NGN week" className="mx-auto w-full max-w-5xl px-4 sm:px-6">
-      <div className="rounded-3xl border border-[#e7dec9] bg-white p-4 sm:p-6">
-        <h2 className="text-xl font-semibold text-balance text-[#14201c] sm:text-2xl">
-          The real week behind the promise
-        </h2>
-        <p className="mt-1 max-w-2xl text-sm text-pretty text-neutral-600 sm:text-base">
-          This is not a drawing. It is the actual SOL/NGN rate from {fmtDay(stats.fromT)} to{" "}
-          {fmtDay(stats.toT)}, the same kind of week a merchant&apos;s quote has to survive.
-        </p>
+    <section aria-labelledby="real-week" className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+      <SectionHead
+        id="real-week"
+        kicker="The real week"
+        title="This is the kind of week a quote has to survive."
+        lede={`Not a drawing: the SOL/NGN rate from ${fmtDay(stats.fromT)} to ${fmtDay(stats.toT)}, from CoinGecko. The ochre line is the floor for a quote written at the week's high.`}
+      />
+      <div className="mt-8 rounded-3xl border border-line bg-paper p-4 sm:p-6">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="mt-4 w-full"
           role="img"
           aria-label={`SOL NGN rate from ${fmtDay(stats.fromT)} to ${fmtDay(stats.toT)}. Biggest fall ${fall.pct.toFixed(1)} percent, from ${fmtRate(fall.peakRate)} to ${fmtRate(fall.troughRate)}.`}
         >
-          {built.dip && <path d={built.dip} fill="#d97706" opacity="0.22" />}
+          {built.dip && <path d={built.dip} fill="#dc9a22" opacity="0.22" />}
           <line
             x1={PAD.l}
             y1={built.floorY}
             x2={W - PAD.r}
             y2={built.floorY}
-            stroke="#d97706"
-            strokeWidth="2"
-            strokeDasharray="8 8"
+            stroke="#dc9a22"
+            strokeWidth="6"
           />
-          <text x={W - PAD.r} y={built.floorY - 10} fontSize="17" fill="#b45309" textAnchor="end">
+          <text x={W - PAD.r} y={built.floorY - 10} fontSize="17" fill="#8f5c08" textAnchor="end">
             Band floor for a quote at the week&apos;s high: {fmtRate(stats.bandFloor)}
           </text>
-          <path d={built.line} fill="none" stroke="#14201c" strokeWidth="2.5" strokeLinejoin="round" />
-          <circle cx={built.peak[0]} cy={built.peak[1]} r="6" fill="#14201c" />
-          <text x={Math.min(built.peak[0] + 12, W - 320)} y={built.peak[1] - 12} fontSize="17" fill="#14201c">
+          <path d={built.line} fill="none" stroke="#1f6b45" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
+          <circle cx={built.peak[0]} cy={built.peak[1]} r="7" fill="#1f6b45" />
+          <text x={Math.min(built.peak[0] + 12, W - 320)} y={built.peak[1] - 12} fontSize="17" fill="#16241d">
             High {fmtRate(fall.peakRate)} · {fmtDay(fall.peakT)}
           </text>
-          <circle cx={built.trough[0]} cy={built.trough[1]} r="6" fill="#b45309" />
+          <circle cx={built.trough[0]} cy={built.trough[1]} r="6" fill="#8f5c08" />
           <text
             x={Math.max(built.trough[0] - 12, 300)}
             y={built.trough[1] + 26}
             fontSize="17"
-            fill="#b45309"
+            fill="#8f5c08"
             textAnchor="end"
           >
             Low {fmtRate(fall.troughRate)} · {fmtDay(fall.troughT)}
           </text>
-          <text x={PAD.l} y={H - 8} fontSize="15" fill="#737373">
+          <text x={PAD.l} y={H - 8} fontSize="15" fill="#616c65">
             {fmtDay(stats.fromT)}
           </text>
-          <text x={W - PAD.r} y={H - 8} fontSize="15" fill="#737373" textAnchor="end">
+          <text x={W - PAD.r} y={H - 8} fontSize="15" fill="#616c65" textAnchor="end">
             {fmtDay(stats.toT)}
           </text>
         </svg>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl bg-[#faf6ee] p-3">
-            <p className="text-xs text-neutral-500">Biggest fall in the week</p>
-            <p className="text-lg font-semibold tabular-nums text-[#14201c]">
+          <div className="rounded-2xl bg-cream p-4">
+            <p className="text-xs text-ink-faint">Biggest fall in the week</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-ink">
               {fall.pct.toFixed(1)}% down
             </p>
-            <p className="text-xs text-pretty text-neutral-500">
+            <p className="text-xs text-pretty text-ink-faint">
               From {fmtRate(fall.peakRate)} on {fmtDay(fall.peakT)} to {fmtRate(fall.troughRate)} on{" "}
               {fmtDay(fall.troughT)}.
             </p>
           </div>
-          <div className="rounded-2xl bg-[#faf6ee] p-3">
-            <p className="text-xs text-neutral-500">When the pool would have stepped in</p>
-            <p className="text-lg font-semibold tabular-nums text-[#14201c]">
+          <div className="rounded-2xl bg-cream p-4">
+            <p className="text-xs text-ink-faint">When the pool would have stepped in</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-ink">
               {stats.firstCrossT ? fmtDay(stats.firstCrossT) : "Not this week"}
             </p>
-            <p className="text-xs text-pretty text-neutral-500">
+            <p className="text-xs text-pretty text-ink-faint">
               A quote written at the high with a 2% band defends a floor of {fmtRate(stats.bandFloor)}.
               {stats.firstCrossT
                 ? " The real rate crossed that floor on the date above."
                 : " The real rate stayed above that floor all week."}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#faf6ee] p-3">
-            <p className="text-xs text-neutral-500">Where the rate ended</p>
-            <p className="text-lg font-semibold tabular-nums text-[#14201c]">{fmtRate(stats.endRate)}</p>
-            <p className="text-xs text-pretty text-neutral-500">
+          <div className="rounded-2xl bg-cream p-4">
+            <p className="text-xs text-ink-faint">Where the rate ended</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-ink">{fmtRate(stats.endRate)}</p>
+            <p className="text-xs text-pretty text-ink-faint">
               Started the week at {fmtRate(stats.startRate)}. Movement like this is the normal week,
               not the bad week.
             </p>
           </div>
         </div>
-        <p className="mt-3 text-xs text-neutral-500">
+        <p className="mt-3 text-xs text-ink-faint">
           {liveOk
             ? `Live from CoinGecko through this site's own API route (${live!.source}). Rates by CoinGecko.`
             : `Recorded from CoinGecko (${snapshot.source}), ${fmtDay(snapshot.fromT)} to ${fmtDay(snapshot.toT)}, kept in the repo as the fallback snapshot. Rates by CoinGecko.`}

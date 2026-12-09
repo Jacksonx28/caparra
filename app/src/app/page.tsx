@@ -1,17 +1,32 @@
 import HeroFilm from "@/components/HeroFilm";
 import HomeStrip from "@/components/HomeStrip";
+import ProvenRun from "@/components/ProvenRun";
 import QuoteForm from "@/components/QuoteForm";
 import RateBoard from "@/components/RateBoard";
 import RateWeekChart from "@/components/RateWeekChart";
+import WhyFloor from "@/components/WhyFloor";
+import { SectionHead } from "@/components/SectionHead";
 
 export default function Home() {
   return (
-    <div className="flex flex-col gap-8 pb-16">
+    <div className="flex flex-col gap-24 pb-24 sm:gap-32">
       <HeroFilm />
+      <WhyFloor />
       <RateWeekChart />
-      <RateBoard />
+      <ProvenRun />
       <HomeStrip />
-      <QuoteForm />
+      <section id="make-link" aria-labelledby="make-link-title" className="mx-auto w-full max-w-6xl scroll-mt-24 px-4 sm:px-6">
+        <SectionHead
+          id="make-link-title"
+          kicker="Try it on devnet"
+          title="Make a payment link."
+          lede="Name the price in naira, pick SOL or USDC, choose your band. You get a payment page, a Solana Pay QR and a Blink."
+        />
+        <div className="mt-8 grid gap-4">
+          <RateBoard />
+          <QuoteForm />
+        </div>
+      </section>
     </div>
   );
 }

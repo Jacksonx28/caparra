@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
+import { LogoMark } from "./Logo";
 
 const WalletMultiButton = dynamic(
   () =>
@@ -12,7 +13,8 @@ const WalletMultiButton = dynamic(
 );
 
 const LINKS = [
-  { href: "/", label: "Checkout" },
+  { href: "/", label: "How it works" },
+  { href: "/#make-link", label: "Make a link" },
   { href: "/receipts", label: "Receipts" },
   { href: "/pool", label: "Pool" },
 ];
@@ -20,42 +22,37 @@ const LINKS = [
 export default function SiteHeader() {
   const pathname = usePathname();
   return (
-    <header className="sticky top-0 z-40 border-b border-[#e7dec9] bg-[#faf6ee]/95 pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2 text-neutral-900">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logo.png"
-            alt=""
-            className="size-8 rounded-lg object-cover"
-          />
-          <span className="text-base font-semibold">Caparra</span>
-          <span className="hidden rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-500 sm:inline">
+    <header className="sticky top-0 z-40 border-b border-line bg-cream pt-[env(safe-area-inset-top)]">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+        <Link href="/" className="flex items-center gap-2.5" aria-label="Caparra, home">
+          <LogoMark className="size-9 text-pine" />
+          <span className="font-display text-xl font-semibold text-ink">Caparra</span>
+          <span className="hidden rounded-full border border-line px-2 py-0.5 font-mono text-[11px] text-ink-soft sm:inline">
             devnet
           </span>
         </Link>
-        <nav aria-label="Main" className="flex items-center gap-1">
+        <nav aria-label="Main" className="flex items-center gap-0.5 sm:gap-1">
           {LINKS.map((l) => {
             const active =
-              l.href === "/" ? pathname === "/" : pathname.startsWith(l.href);
+              l.href === "/" ? pathname === "/" : !l.href.startsWith("/#") && pathname.startsWith(l.href);
             return (
               <Link
                 key={l.href}
                 href={l.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-full px-3 py-1.5 text-sm",
-                  active
-                    ? "bg-neutral-900 text-white"
-                    : "text-neutral-600 hover:bg-neutral-100",
+                  "relative px-2 py-2 text-sm font-medium sm:px-3",
+                  l.href === "/" || l.href === "/#make-link" ? "hidden md:inline-block" : "",
+                  active ? "text-ink" : "text-ink-soft hover:text-ink",
                 )}
               >
                 {l.label}
+                {active && <span aria-hidden className="absolute inset-x-2 -bottom-[13px] h-[3px] bg-ochre sm:inset-x-3" />}
               </Link>
             );
           })}
         </nav>
-        <div className="hidden md:block [&_.wallet-adapter-button]:h-9 [&_.wallet-adapter-button]:rounded-full [&_.wallet-adapter-button]:bg-neutral-900 [&_.wallet-adapter-button]:text-sm">
+        <div className="hidden md:block [&_.wallet-adapter-button]:h-10 [&_.wallet-adapter-button]:rounded-full [&_.wallet-adapter-button]:bg-ink [&_.wallet-adapter-button]:px-5 [&_.wallet-adapter-button]:text-sm">
           <WalletMultiButton />
         </div>
       </div>
