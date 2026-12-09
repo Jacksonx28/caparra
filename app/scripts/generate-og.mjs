@@ -1,0 +1,11 @@
+import puppeteer from "puppeteer";
+const browser = await puppeteer.launch({ args: ["--no-sandbox", "--disable-setuid-sandbox"] });
+const page = await browser.newPage();
+await page.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 });
+await page.goto("file:///tmp/cap/og.html", { waitUntil: "networkidle0" });
+await page.screenshot({ path: "/home/hatch/workspace/caparra-build/caparra/app/public/og.png" });
+await page.setViewport({ width: 180, height: 180, deviceScaleFactor: 1 });
+await page.goto("file:///home/hatch/workspace/caparra-build/caparra/app/public/icon.svg", { waitUntil: "networkidle0" });
+await page.screenshot({ path: "/home/hatch/workspace/caparra-build/caparra/app/public/apple-icon.png" });
+await browser.close();
+console.log("done");
