@@ -1,0 +1,27 @@
+# Anchor / Rust
+.anchor
+target
+test-ledger
+**/*.rs.bk
+.surfpool
+
+# Node / Next.js
+node_modules
+.next
+.yarn
+
+# Secrets and keys: never commit
+.env
+.env.*
+!.env.example
+*.keypair.json
+keypair*.json
+**/secrets/
+
+# Keeper snapshot dumps (may reference API responses)
+snapshots/
+keeper-snapshots/
+
+# Misc
+.DS_Store
+*.log
