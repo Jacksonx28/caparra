@@ -23,9 +23,12 @@ export default function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-[#e7dec9] bg-[#faf6ee]/95 pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2 text-neutral-900">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-700 text-white">
-            <i className="fa-solid fa-shield-halved text-sm" aria-hidden />
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt=""
+            className="size-8 rounded-lg object-cover"
+          />
           <span className="text-base font-semibold">Caparra</span>
           <span className="hidden rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-500 sm:inline">
             devnet
