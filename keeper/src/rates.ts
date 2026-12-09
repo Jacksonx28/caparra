@@ -67,7 +67,12 @@ export class CoinGeckoRates {
   }
 
   private async getJson(url: string, headers: Record<string, string>): Promise<unknown> {
-    const res = await fetch(url, { headers });
+    // Hard timeout: a fetch that never resolves would wedge the keeper's
+    // sequential pass loop forever (observed live on Day 5: one hung
+    // request through the proxy stalled settlement past a window end).
+    // Timing out turns the hang into a rates_unavailable record and a
+    // retry on the next pass.
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       throw new Error(`GET ${url} -> HTTP ${res.status} ${body.slice(0, 200)}`);
