@@ -29,12 +29,24 @@ export function loadIdl(): anchor.Idl {
   ) as anchor.Idl;
 }
 
-/** The service signer (keeper and deployer wallet). Path comes from env; the file never enters the repo or the browser. */
+/**
+ * The service signer (the demo service wallet). Two sources, in order:
+ * 1. CAPARRA_SERVICE_KEYPAIR env var: the keypair as a JSON array string.
+ *    This is the production route (Vercel has no filesystem for key files);
+ *    the value lives only in the host's env settings, never in the repo.
+ * 2. KEEPER_KEYPAIR_PATH env var: path to the keypair JSON file, for local
+ *    development. The file never enters the repo or the browser.
+ */
 export function loadServiceKeypair(): Keypair {
+  const fromEnv = process.env.CAPARRA_SERVICE_KEYPAIR;
+  if (fromEnv) {
+    const secret = JSON.parse(fromEnv) as number[];
+    return Keypair.fromSecretKey(Uint8Array.from(secret));
+  }
   const keypairPath = process.env.KEEPER_KEYPAIR_PATH;
   if (!keypairPath) {
     throw new Error(
-      "KEEPER_KEYPAIR_PATH is not set on the server. Point it at the service keypair JSON file.",
+      "No service keypair configured. Set CAPARRA_SERVICE_KEYPAIR (keypair JSON array) or KEEPER_KEYPAIR_PATH (path to the keypair file) on the server.",
     );
   }
   const secret = JSON.parse(
