@@ -26,4 +26,6 @@ pub enum CaparraError {
     InvalidAmount,
     #[msg("Arithmetic overflow")]
     MathOverflow,
+    #[msg("Quote is not open (only an open, unpaid quote can expire)")]
+    QuoteNotOpen,
 }

@@ -46,4 +46,45 @@ pub mod caparra {
             quote_snapshot_hash,
         )
     }
+
+    /// Bind a buyer payment to an open quote: records the buyer, the amount
+    /// paid and the payment transaction reference, and moves the quote to
+    /// Paid. The amount must equal the quote's token amount exactly.
+    pub fn register_payment(
+        ctx: Context<RegisterPayment>,
+        buyer: Pubkey,
+        amount_paid: u64,
+        payment_tx: [u8; 64],
+    ) -> Result<()> {
+        crate::instructions::register_payment::handle_register_payment(
+            ctx,
+            buyer,
+            amount_paid,
+            payment_tx,
+        )
+    }
+
+    /// Settle a paid quote at window close (keeper only). Pays the
+    /// deterministic shortfall amount from the vault if the settlement rate
+    /// fell below the quote's band floor, subject to the 10 percent slip
+    /// cap; otherwise closes the quote with no payout. Either way the
+    /// quote's reserved exposure is released.
+    pub fn auto_payout(
+        ctx: Context<AutoPayout>,
+        settlement_rate_scaled: u64,
+        settlement_snapshot_hash: [u8; 32],
+    ) -> Result<()> {
+        crate::instructions::auto_payout::handle_auto_payout(
+            ctx,
+            settlement_rate_scaled,
+            settlement_snapshot_hash,
+        )
+    }
+
+    /// Close out a quote whose window ended with no registered payment.
+    /// No payout can ever be made on an expired quote; its reserved
+    /// exposure is released back to the pool.
+    pub fn expire_quote(ctx: Context<ExpireQuote>) -> Result<()> {
+        crate::instructions::expire_quote::handle_expire_quote(ctx)
+    }
 }
