@@ -15,6 +15,7 @@ import bs58 from "bs58";
 import fs from "node:fs";
 import path from "node:path";
 import { PROGRAM_ID, RPC_URL } from "../constants";
+import bundledIdl from "./caparra-idl.json";
 
 export function getConnection(): Connection {
   return new Connection(process.env.SOLANA_RPC_URL ?? RPC_URL, "confirmed");
@@ -24,9 +25,21 @@ export function loadIdl(): anchor.Idl {
   const idlPath =
     process.env.CAPARRA_IDL_PATH ??
     path.join(process.cwd(), "..", "target", "idl", "caparra.json");
-  return JSON.parse(
-    fs.readFileSync(/*turbopackIgnore: true*/ idlPath, "utf8"),
-  ) as anchor.Idl;
+  try {
+    return JSON.parse(
+      fs.readFileSync(/*turbopackIgnore: true*/ idlPath, "utf8"),
+    ) as anchor.Idl;
+  } catch {
+    // The IDL also ships bundled inside the app (caparra-idl.json, copied
+    // from target/idl at the same anchor build). Hosts that deploy only the
+    // app folder (Vercel, root directory app/) have no sibling target/
+    // directory: the read above throws ENOENT there, which took /api/chain,
+    // the receipt pages and the pay pages down while the rest of the site
+    // loaded. Fall back to the bundled copy so the deployed app is
+    // self-contained. Keep the bundled file in sync when the program's
+    // interface changes.
+    return bundledIdl as unknown as anchor.Idl;
+  }
 }
 
 /**
