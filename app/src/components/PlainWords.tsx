@@ -11,7 +11,6 @@ const WORDS: { term: string; plain: string; guarantee?: boolean }[] = [
   { term: "Guarantee pool", plain: "A shared fund, filled by premiums, that pays the top-ups. It is a program on Solana, so it pays on its own.", guarantee: true },
   { term: "Keeper", plain: "An automatic checker. When your cover window closes it reads the rate twice and triggers any top-up." },
   { term: "Public receipt", plain: "A page anyone can open, showing both rates, the maths and every transaction for one sale." },
-  { term: "Devnet", plain: "Solana's test network. Everything on this demo uses test money with no real value." },
 ];
 
 export default function PlainWords() {
@@ -21,11 +20,14 @@ export default function PlainWords() {
         id="plain-words"
         kicker="In plain words"
         title="New to crypto? Here is every word we use."
-        lede="You do not need to know how Solana works to sell with Caparra. These ten words cover everything on this site."
+        lede="You do not need to know how Solana works to sell with Caparra. These nine words cover everything on this site."
       />
       <dl className="mt-8 grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
-        {WORDS.map((w) => (
-          <div key={w.term} className="bg-paper p-5 sm:p-6">
+        {WORDS.map((w, i) => (
+          <div
+            key={w.term}
+            className={`bg-paper p-5 sm:p-6 ${i === WORDS.length - 1 ? "sm:col-span-2 lg:col-span-1" : ""}`}
+          >
             <dt className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
               {w.guarantee && <span aria-hidden className="h-[5px] w-4 shrink-0 bg-ochre" />}
               {w.term}
