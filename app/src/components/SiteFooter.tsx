@@ -3,9 +3,9 @@ import { LogoMark } from "./Logo";
 
 export default function SiteFooter() {
   return (
-    <footer className="mt-auto border-t border-line bg-cream-deep pb-[max(2rem,env(safe-area-inset-bottom))] pt-10">
-      <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
-        <div>
+    <footer className="mt-auto border-t border-line bg-cream-deep pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-8 md:pt-10">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-2 gap-x-4 gap-y-7 px-4 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] md:gap-8">
+        <div className="col-span-2 md:col-span-1">
           <div className="flex items-center gap-2.5">
             <LogoMark className="size-9 text-pine" />
             <span className="font-display text-xl font-semibold">Caparra</span>
@@ -32,7 +32,7 @@ export default function SiteFooter() {
           </ul>
         </div>
       </div>
-      <div className="mx-auto mt-10 flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-sm text-ink-soft sm:px-6">
+      <div className="mx-auto mt-7 flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-ink-soft sm:px-6 sm:text-sm md:mt-10">
         <p>Runs on Solana devnet. Amounts are devnet tokens.</p>
         <p>The merchant is paid in full at checkout. The pool only tops up if the rate slips.</p>
       </div>
