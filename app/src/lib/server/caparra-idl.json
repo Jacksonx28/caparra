@@ -1,0 +1,870 @@
+{
+  "address": "GYHZyx4WvJbbEiMjg2PQji6wf2jaSdzjNFhUfHd3hf8j",
+  "metadata": {
+    "name": "caparra",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Created with Anchor"
+  },
+  "instructions": [
+    {
+      "name": "auto_payout",
+      "docs": [
+        "Settle a paid quote at window close (keeper only). Pays the",
+        "deterministic shortfall amount from the vault if the settlement rate",
+        "fell below the quote's band floor, subject to the 10 percent slip",
+        "cap; otherwise closes the quote with no payout. Either way the",
+        "quote's reserved exposure is released."
+      ],
+      "discriminator": [
+        65,
+        149,
+        192,
+        125,
+        242,
+        103,
+        160,
+        221
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "docs": [
+            "Only the keeper recorded on the pool may settle quotes; enforced in",
+            "the handler so the failure surfaces as WrongKeeper."
+          ],
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "quote",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  111,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "quote.merchant",
+                "account": "QuoteRecord"
+              },
+              {
+                "kind": "account",
+                "path": "quote.quote_id",
+                "account": "QuoteRecord"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "merchant_token_account",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "settlement_rate_scaled",
+          "type": "u64"
+        },
+        {
+          "name": "settlement_snapshot_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "expire_quote",
+      "docs": [
+        "Close out a quote whose window ended with no registered payment.",
+        "No payout can ever be made on an expired quote; its reserved",
+        "exposure is released back to the pool."
+      ],
+      "discriminator": [
+        18,
+        234,
+        33,
+        234,
+        193,
+        144,
+        14,
+        104
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "Anyone may expire a quote whose window has ended with no payment;",
+            "expiry moves no funds, it only closes the record and releases the",
+            "quote's reserved exposure back to the pool."
+          ],
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "quote",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  111,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "quote.merchant",
+                "account": "QuoteRecord"
+              },
+              {
+                "kind": "account",
+                "path": "quote.quote_id",
+                "account": "QuoteRecord"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_pool",
+      "docs": [
+        "Create the Pool PDA and its vault token account for one mint, and",
+        "record the keeper pubkey. One pool per mint."
+      ],
+      "discriminator": [
+        95,
+        180,
+        10,
+        172,
+        84,
+        174,
+        232,
+        40
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper",
+          "docs": [
+            "need to sign pool creation."
+          ]
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "rent",
+          "address": "SysvarRent111111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "issue_quote",
+      "docs": [
+        "Issue a guaranteed quote: computes the token amount from the quote",
+        "rate, charges the premium into the vault, and enforces the",
+        "underwriting gate against the pool's open worst-case exposure."
+      ],
+      "discriminator": [
+        221,
+        240,
+        220,
+        110,
+        154,
+        43,
+        185,
+        24
+      ],
+      "accounts": [
+        {
+          "name": "merchant",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "quote",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  111,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "merchant"
+              },
+              {
+                "kind": "arg",
+                "path": "quote_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "merchant_token_account",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "quote_id",
+          "type": "u64"
+        },
+        {
+          "name": "notional_ngn",
+          "type": "u64"
+        },
+        {
+          "name": "quote_rate_scaled",
+          "type": "u64"
+        },
+        {
+          "name": "band_bps",
+          "type": "u16"
+        },
+        {
+          "name": "premium_bps",
+          "type": "u16"
+        },
+        {
+          "name": "window_seconds",
+          "type": "i64"
+        },
+        {
+          "name": "quote_snapshot_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "register_payment",
+      "docs": [
+        "Bind a buyer payment to an open quote: records the buyer, the amount",
+        "paid and the payment transaction reference, and moves the quote to",
+        "Paid. The amount must equal the quote's token amount exactly."
+      ],
+      "discriminator": [
+        217,
+        221,
+        73,
+        251,
+        248,
+        92,
+        214,
+        33
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "docs": [
+            "Anyone may register an observed payment; in practice this is the",
+            "buyer's checkout flow or the keeper, which watches for the buyer's",
+            "transfer and registers it so the merchant never files anything",
+            "(KEEPER.md). The registrar only attests that the transfer happened;",
+            "the binding checks in the handler are what the program enforces."
+          ],
+          "signer": true
+        },
+        {
+          "name": "quote",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  111,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "quote.merchant",
+                "account": "QuoteRecord"
+              },
+              {
+                "kind": "account",
+                "path": "quote.quote_id",
+                "account": "QuoteRecord"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "buyer",
+          "type": "pubkey"
+        },
+        {
+          "name": "amount_paid",
+          "type": "u64"
+        },
+        {
+          "name": "payment_tx",
+          "type": {
+            "array": [
+              "u8",
+              64
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Pool",
+      "discriminator": [
+        241,
+        154,
+        109,
+        4,
+        17,
+        177,
+        109,
+        188
+      ]
+    },
+    {
+      "name": "QuoteRecord",
+      "discriminator": [
+        35,
+        26,
+        2,
+        134,
+        242,
+        21,
+        161,
+        78
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "GateExceeded",
+      "msg": "Underwriting gate exceeded: open worst-case exposure plus this quote would pass 80 percent of the vault balance"
+    },
+    {
+      "code": 6001,
+      "name": "WrongKeeper",
+      "msg": "Only the pool keeper may call this instruction"
+    },
+    {
+      "code": 6002,
+      "name": "NotPaid",
+      "msg": "Quote has no registered payment"
+    },
+    {
+      "code": 6003,
+      "name": "AlreadySettled",
+      "msg": "Quote is already settled or closed"
+    },
+    {
+      "code": 6004,
+      "name": "WindowNotClosed",
+      "msg": "The quote window has not closed yet"
+    },
+    {
+      "code": 6005,
+      "name": "BadPremiumBounds",
+      "msg": "Premium is outside the allowed bounds (25 to 500 bps)"
+    },
+    {
+      "code": 6006,
+      "name": "PaymentMismatch",
+      "msg": "Registered payment does not match the quote"
+    },
+    {
+      "code": 6007,
+      "name": "BadBandBounds",
+      "msg": "Band is outside the allowed bounds (10 to 1000 bps)"
+    },
+    {
+      "code": 6008,
+      "name": "InvalidRate",
+      "msg": "Quote rate must be greater than zero"
+    },
+    {
+      "code": 6009,
+      "name": "InvalidWindow",
+      "msg": "Window length must be greater than zero"
+    },
+    {
+      "code": 6010,
+      "name": "InvalidAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6011,
+      "name": "MathOverflow",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6012,
+      "name": "QuoteNotOpen",
+      "msg": "Quote is not open (only an open, unpaid quote can expire)"
+    }
+  ],
+  "types": [
+    {
+      "name": "Pool",
+      "docs": [
+        "One guarantee pool per payout mint. Seeds: [\"pool\", mint]."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "docs": [
+              "Admin only (Jackson's wallet)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper",
+            "docs": [
+              "The keeper wallet; only it may call auto_payout."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "docs": [
+              "The payout token mint for this pool."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "vault",
+            "docs": [
+              "The pool's token account PDA, seeds [\"vault\", pool]."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "open_exposure",
+            "docs": [
+              "Running worst-case obligation across open quotes, in token units.",
+              "Each open quote contributes token_amount x 10 percent (the slip cap)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_quotes",
+            "type": "u64"
+          },
+          {
+            "name": "total_paid_out",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuoteRecord",
+      "docs": [
+        "One guaranteed quote. Seeds: [\"quote\", merchant, quote_id]."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "merchant",
+            "type": "pubkey"
+          },
+          {
+            "name": "buyer",
+            "docs": [
+              "Set at payment registration; zero before."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "quote_id",
+            "type": "u64"
+          },
+          {
+            "name": "notional_ngn",
+            "docs": [
+              "The NGN amount the merchant priced at."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "token_amount",
+            "docs": [
+              "What the buyer pays: notional_ngn / quote_rate, in token units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "quote_rate_scaled",
+            "docs": [
+              "NGN per token x 1,000,000, as read by the server at quote time."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "band_bps",
+            "type": "u16"
+          },
+          {
+            "name": "premium_bps",
+            "type": "u16"
+          },
+          {
+            "name": "premium_amount",
+            "docs": [
+              "Premium paid into the vault at issue, in token units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "window_end",
+            "type": "i64"
+          },
+          {
+            "name": "payment_tx",
+            "docs": [
+              "Recorded payment signature reference; zero before payment."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          },
+          {
+            "name": "payment_registered",
+            "type": "bool"
+          },
+          {
+            "name": "quote_snapshot_hash",
+            "docs": [
+              "Hash of the CoinGecko quote response."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "settlement_rate_scaled",
+            "docs": [
+              "Zero until settled."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "settlement_snapshot_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "type": {
+              "defined": {
+                "name": "QuoteState"
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuoteState",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Open"
+          },
+          {
+            "name": "Paid"
+          },
+          {
+            "name": "Settled"
+          },
+          {
+            "name": "Closed"
+          },
+          {
+            "name": "Held"
+          }
+        ]
+      }
+    }
+  ],
+  "constants": [
+    {
+      "name": "POOL_SEED",
+      "docs": [
+        "PDA seeds"
+      ],
+      "type": "bytes",
+      "value": "[112, 111, 111, 108]"
+    },
+    {
+      "name": "QUOTE_SEED",
+      "type": "bytes",
+      "value": "[113, 117, 111, 116, 101]"
+    },
+    {
+      "name": "VAULT_SEED",
+      "type": "bytes",
+      "value": "[118, 97, 117, 108, 116]"
+    }
+  ]
+}
