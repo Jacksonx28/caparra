@@ -1,10 +1,12 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { PROGRAM_ID, explorerAddress, shortAddr, tokenMeta } from "@/lib/constants";
 import { fmtToken } from "@/lib/format";
 import { buildEvents } from "@/lib/events";
 import { useChain } from "@/lib/hooks";
 import { LedgerList } from "./Ledger";
+import Reveal from "./Reveal";
 
 function AddressRow({ label, value }: { label: string; value: string }) {
   return (
@@ -28,16 +30,21 @@ export default function PoolView() {
   const totalQuotes = data?.pools.reduce((s, p) => s + p.totalQuotes, 0) ?? 0;
 
   return (
-    <div className="space-y-4">
+    <Reveal className="space-y-4">
       <section aria-label="Pool figures" className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-3xl border border-line bg-paper p-4">
+        <div data-reveal="" className="rounded-3xl border border-line bg-paper p-4">
           <p className="text-sm text-ink-faint">Quotes written</p>
           <p className="mt-1 text-3xl font-semibold tabular-nums text-ink">
             {data ? totalQuotes : "…"}
           </p>
           <p className="mt-1 text-sm text-ink-soft">Read live from the chain.</p>
         </div>
-        <div className="rounded-3xl border border-line bg-paper p-4 sm:col-span-2">
+        <div
+          data-reveal=""
+          data-reveal-from="right"
+          style={{ "--rv-delay": "80ms" } as CSSProperties}
+          className="rounded-3xl border border-line bg-paper p-4 sm:col-span-2"
+        >
           <p className="text-sm text-ink-faint">What the pools hold and owe</p>
           {data ? (
             <ul className="mt-1 space-y-1">
@@ -77,7 +84,7 @@ export default function PoolView() {
       </section>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <section aria-label="How the keeper is trusted" className="rounded-3xl border border-line bg-paper p-4 sm:p-5">
+        <section data-reveal="" data-reveal-from="left" aria-label="How the keeper is trusted" className="rounded-3xl border border-line bg-paper p-4 sm:p-5">
           <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
             <i className="fa-solid fa-eye text-pine" aria-hidden /> Who watches the rate
           </h2>
@@ -102,7 +109,13 @@ export default function PoolView() {
           </div>
         </section>
 
-        <section aria-label="Program addresses" className="rounded-3xl border border-line bg-paper p-4 sm:p-5">
+        <section
+          data-reveal=""
+          data-reveal-from="right"
+          style={{ "--rv-delay": "90ms" } as CSSProperties}
+          aria-label="Program addresses"
+          className="rounded-3xl border border-line bg-paper p-4 sm:p-5"
+        >
           <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
             <i className="fa-solid fa-link text-pine" aria-hidden /> Onchain addresses
           </h2>
@@ -125,6 +138,6 @@ export default function PoolView() {
           </p>
         </section>
       </div>
-    </div>
+    </Reveal>
   );
 }

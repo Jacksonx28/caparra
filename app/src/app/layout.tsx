@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Bricolage_Grotesque, Hanken_Grotesk, JetBrains_Mono } from "next/font/google";
 import Providers from "@/components/Providers";
 import SiteHeader from "@/components/SiteHeader";
@@ -81,6 +82,19 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${figures.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-cream font-sans text-ink">
+        {/* Google Analytics 4 (property "Caparra", created by Jackson for DeltaV) */}
+        <Script
+          src="https://www.googletagmanager.com/gtag/js?id=G-FSNBZ5J1YH"
+          strategy="afterInteractive"
+        />
+        <Script id="ga4-init" strategy="afterInteractive">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+            gtag('config', 'G-FSNBZ5J1YH');
+          `}
+        </Script>
         <a
           href="#content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:font-semibold focus:text-paper"

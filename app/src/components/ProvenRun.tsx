@@ -1,6 +1,8 @@
 // The lifecycle proven with real transactions on devnet, 9 Dec 2026: one
 // funded quote from premium to payout. Figures from lib/seed.ts.
+import type { CSSProperties } from "react";
 import Link from "next/link";
+import Reveal from "./Reveal";
 import { SectionHead } from "./SectionHead";
 
 const RUN_QUOTE = "CTYbz6f4ujtdRpZJz9VRT91aVMKLL74omasxfvbDMKLz";
@@ -15,7 +17,9 @@ const STEPS = [
 export default function ProvenRun() {
   return (
     <section aria-labelledby="proven" className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+      <Reveal>
       <SectionHead
+        reveal
         id="proven"
         kicker="Proven onchain"
         title="One funded quote, start to payout, on Solana devnet."
@@ -23,7 +27,12 @@ export default function ProvenRun() {
       />
       <ol className="mt-8 grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
         {STEPS.map((s, i) => (
-          <li key={s.k} className={i === 3 ? "bg-ochre-wash p-6" : "bg-paper p-6"}>
+          <li
+            key={s.k}
+            data-reveal=""
+            style={{ "--rv-delay": `${i * 75}ms` } as CSSProperties}
+            className={i === 3 ? "bg-ochre-wash p-6" : "bg-paper p-6"}
+          >
             <p className="font-mono text-sm text-ink-soft">0{i + 1}</p>
             <p className="mt-3 text-sm font-semibold text-ink-soft">{s.k}</p>
             <p className="mt-1 font-display text-3xl font-semibold tabular-nums text-ink">{s.v}</p>
@@ -37,6 +46,7 @@ export default function ProvenRun() {
         </Link>
         <span className="text-sm text-ink-soft">Rehearsal record on a test mint, 9 Dec 2026.</span>
       </p>
+      </Reveal>
     </section>
   );
 }

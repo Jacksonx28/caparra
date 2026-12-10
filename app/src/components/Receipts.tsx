@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { explorerAddress, explorerTx, shortAddr, tokenMeta } from "@/lib/constants";
 import {
@@ -18,6 +19,7 @@ import { computePayout } from "@/lib/maths";
 import { SETTLEMENT_SNAPSHOTS } from "@/lib/seed";
 import type { QuoteJson } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import Reveal from "./Reveal";
 
 export function StateChip({ quote }: { quote: QuoteJson }) {
   const label = quote.paymentRegistered && quote.state === "open"
@@ -81,15 +83,20 @@ export function ReceiptsList() {
     );
   }
   return (
+    <Reveal>
     <ul className="space-y-3">
-      {data.quotes.map((q) => {
+      {data.quotes.map((q, i) => {
         const meta = tokenMeta(q.mint);
         const settled = q.state === "settled" || q.state === "closed";
         const payout = settled && q.settlementRateScaled > 0
           ? computePayout(q.tokenAmount, q.quoteRateScaled, q.bandBps, q.settlementRateScaled).payout
           : 0;
         return (
-          <li key={q.pubkey}>
+          <li
+            key={q.pubkey}
+            data-reveal=""
+            style={{ "--rv-delay": `${Math.min(i, 6) * 70}ms` } as CSSProperties}
+          >
             <Link
               href={`/receipts/${q.pubkey}`}
               className="block rounded-3xl border border-line bg-paper p-4 transition hover:border-pine"
@@ -126,6 +133,7 @@ export function ReceiptsList() {
         );
       })}
     </ul>
+    </Reveal>
   );
 }
 

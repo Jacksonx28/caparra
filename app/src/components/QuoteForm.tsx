@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { CREATABLE_MINTS, TOKENS, UNIT, explorerTx } from "@/lib/constants";
@@ -115,7 +115,11 @@ export default function QuoteForm() {
 
   return (
     <section aria-label="Create a payment link">
-      <div className="rounded-3xl border border-line bg-paper p-4 sm:p-6">
+      <div
+        data-reveal=""
+        style={{ "--rv-delay": "90ms" } as CSSProperties}
+        className="rounded-3xl border border-line bg-paper p-4 sm:p-6"
+      >
         <h2 className="font-display text-2xl font-semibold text-balance text-ink">
           Write the quote
         </h2>

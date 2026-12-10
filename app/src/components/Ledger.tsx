@@ -1,10 +1,12 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { explorerTx } from "@/lib/constants";
 import { fmtDateTime } from "@/lib/format";
 import type { LedgerEvent, LedgerEventKind } from "@/lib/seed";
 import { cn } from "@/lib/utils";
+import Reveal from "./Reveal";
 import { SectionHead } from "./SectionHead";
 
 const ICONS: Record<LedgerEventKind, string> = {
@@ -18,9 +20,22 @@ const ICONS: Record<LedgerEventKind, string> = {
   keeper_snapshot: "fa-solid fa-eye",
 };
 
-export function EventRow({ event, compact = false }: { event: LedgerEvent; compact?: boolean }) {
+export function EventRow({
+  event,
+  compact = false,
+  index = 0,
+}: {
+  event: LedgerEvent;
+  compact?: boolean;
+  /** position in its list, for the reveal stagger (capped in the delay) */
+  index?: number;
+}) {
   return (
-    <li className="flex gap-4 py-4">
+    <li
+      data-reveal=""
+      style={{ "--rv-delay": `${Math.min(index, 6) * 70}ms` } as CSSProperties}
+      className="flex gap-4 py-4"
+    >
       <span className={cn("mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full", event.kind === "payout" ? "bg-ochre text-ink" : "bg-pine-wash text-pine")}>
         <i className={ICONS[event.kind]} aria-hidden />
       </span>
@@ -64,37 +79,42 @@ export function GuaranteeStrip({ events }: { events: LedgerEvent[] }) {
   const latest = events.slice(0, 6);
   return (
     <section aria-labelledby="ledger-strip" className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <SectionHead
-          id="ledger-strip"
-          kicker="Live from the chain"
-          title="The guarantee, working."
-          lede="Every quote, payment, settlement and top-up lands here as it happens."
-        />
-        <Link href="/pool" className="rounded-full border border-ink/20 px-4 py-2.5 text-sm font-semibold hover:border-ink/40">
-          Open the live ledger
-        </Link>
-      </div>
-      <div className="mt-8 rounded-3xl border border-line bg-paper px-4 sm:px-6">
-        <ul className="divide-y divide-line-soft">
-          {latest.map((e) => (
-            <EventRow key={e.id} event={e} compact />
-          ))}
-        </ul>
-      </div>
-      <p className="mt-3 text-sm text-ink-soft">
-        Seeded from real devnet rehearsal runs on 9 Dec 2026 and labelled as such. New quotes appear from the chain as they happen.
-      </p>
+      <Reveal>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <SectionHead
+            reveal
+            id="ledger-strip"
+            kicker="Live from the chain"
+            title="The guarantee, working."
+            lede="Every quote, payment, settlement and top-up lands here as it happens."
+          />
+          <Link href="/pool" className="rounded-full border border-ink/20 px-4 py-2.5 text-sm font-semibold hover:border-ink/40">
+            Open the live ledger
+          </Link>
+        </div>
+        <div className="mt-8 rounded-3xl border border-line bg-paper px-4 sm:px-6">
+          <ul className="divide-y divide-line-soft">
+            {latest.map((e, i) => (
+              <EventRow key={e.id} event={e} compact index={i} />
+            ))}
+          </ul>
+        </div>
+        <p className="mt-3 text-sm text-ink-soft">
+          Seeded from real devnet rehearsal runs on 9 Dec 2026 and labelled as such. New quotes appear from the chain as they happen.
+        </p>
+      </Reveal>
     </section>
   );
 }
 
 export function LedgerList({ events, className }: { events: LedgerEvent[]; className?: string }) {
   return (
-    <ul className={cn("divide-y divide-line-soft", className)}>
-      {events.map((e) => (
-        <EventRow key={e.id} event={e} />
-      ))}
-    </ul>
+    <Reveal>
+      <ul className={cn("divide-y divide-line-soft", className)}>
+        {events.map((e, i) => (
+          <EventRow key={e.id} event={e} index={i} />
+        ))}
+      </ul>
+    </Reveal>
   );
 }

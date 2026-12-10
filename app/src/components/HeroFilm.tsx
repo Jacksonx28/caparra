@@ -14,9 +14,10 @@
 // full-size touch targets, and the scene picks its own quality for the
 // device. Reduced motion, Save-Data or no WebGL 2: one still and the steps.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
 import { useMotionValueEvent, useReducedMotion, useScroll } from "motion/react";
+import Reveal from "./Reveal";
 import { HERO_STORY as S, STORY_BAND_BPS, dayShort, naira, solAmt } from "@/lib/heroStory";
 import { cn } from "@/lib/utils";
 import type { Hero } from "@/hero3d/scene";
@@ -118,15 +119,22 @@ function Opening({ compact = false }: { compact?: boolean }) {
 
 function StepList({ steps }: { steps: typeof STEPS }) {
   return (
-    <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {steps.map((s, i) => (
-        <li key={s.title} className="rounded-3xl border border-line bg-paper p-5">
-          <p className={cn("font-mono text-xs", i === 4 ? "text-ochre-deep" : "text-pine")}>Step {i + 1}</p>
-          <h3 className="mt-1 font-display text-lg font-semibold text-balance">{s.title}</h3>
-          <p className="mt-2 text-pretty text-ink-soft">{s.body}</p>
-        </li>
-      ))}
-    </ol>
+    <Reveal>
+      <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {steps.map((s, i) => (
+          <li
+            key={s.title}
+            data-reveal=""
+            style={{ "--rv-delay": `${i * 70}ms` } as CSSProperties}
+            className="rounded-3xl border border-line bg-paper p-5"
+          >
+            <p className={cn("font-mono text-xs", i === 4 ? "text-ochre-deep" : "text-pine")}>Step {i + 1}</p>
+            <h3 className="mt-1 font-display text-lg font-semibold text-balance">{s.title}</h3>
+            <p className="mt-2 text-pretty text-ink-soft">{s.body}</p>
+          </li>
+        ))}
+      </ol>
+    </Reveal>
   );
 }
 
@@ -346,7 +354,7 @@ function LiveHero() {
               <div
                 className={cn(
                   "hero-step rounded-3xl border border-line bg-paper p-5 shadow-sm lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none",
-                  step >= 0 ? "pointer-events-none invisible absolute inset-x-0 bottom-0 translate-y-3 opacity-0" : "opacity-100",
+                  step >= 0 ? "pointer-events-none invisible absolute inset-x-0 bottom-0 -translate-y-2 opacity-0" : "opacity-100",
                 )}
               >
                 <div className="lg:hidden">
@@ -364,11 +372,11 @@ function LiveHero() {
               <div
                 className={cn(
                   "hero-step rounded-3xl border border-line bg-paper p-5 shadow-sm sm:p-6",
-                  step < 0 ? "pointer-events-none invisible absolute inset-x-0 bottom-0 translate-y-3 opacity-0" : "opacity-100",
+                  step < 0 ? "pointer-events-none invisible absolute inset-x-0 bottom-0 -translate-y-2 opacity-0" : "opacity-100",
                 )}
               >
                 {active && (
-                  <div key={step} aria-hidden>
+                  <div key={step} aria-hidden className="hero-step-content">
                     <p className={cn("font-mono text-xs", step === 4 ? "text-ochre-deep" : "text-pine")}>
                       Step {step + 1} of {STEPS.length}
                     </p>
@@ -385,7 +393,7 @@ function LiveHero() {
                   </div>
                 )}
                 {step === STEPS.length - 1 && (
-                  <div className="mt-5 flex flex-wrap gap-3">
+                  <div className="hero-step-content mt-5 flex flex-wrap gap-3">
                     <Link
                       href="#make-link"
                       className="inline-flex min-h-11 items-center rounded-full bg-pine px-4 text-sm font-semibold text-paper hover:bg-pine-deep"
