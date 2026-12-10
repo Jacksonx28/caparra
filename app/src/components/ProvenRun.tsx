@@ -24,7 +24,7 @@ export default function ProvenRun() {
       <ol className="mt-8 grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
         {STEPS.map((s, i) => (
           <li key={s.k} className={i === 3 ? "bg-ochre-wash p-6" : "bg-paper p-6"}>
-            <p className="font-mono text-xs text-ink-faint">0{i + 1}</p>
+            <p className="font-mono text-sm text-ink-soft">0{i + 1}</p>
             <p className="mt-3 text-sm font-semibold text-ink-soft">{s.k}</p>
             <p className="mt-1 font-display text-3xl font-semibold tabular-nums text-ink">{s.v}</p>
             <p className="mt-3 text-sm text-pretty text-ink-soft">{s.d}</p>
@@ -35,7 +35,7 @@ export default function ProvenRun() {
         <Link href={`/receipts/${RUN_QUOTE}`} className="font-semibold text-pine underline-offset-4 hover:underline">
           Open the receipt for this run
         </Link>
-        <span className="text-xs text-ink-faint">Rehearsal record on a test mint, 9 Dec 2026.</span>
+        <span className="text-sm text-ink-soft">Rehearsal record on a test mint, 9 Dec 2026.</span>
       </p>
     </section>
   );

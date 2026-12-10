@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* the naira sign for the two fonts that lack one: see scripts/naira-sign.py */
+@import "./naira-sign.css";
 
 /* Caparra: cream paper, pine ink, one ochre floor.
    The palette comes from the logo. Pine is the brand and the rate line;
@@ -15,21 +17,21 @@
   --color-paper: #fffaf0;
   --color-ink: #16241d;
   --color-ink-soft: #4b5a51;
-  --color-ink-faint: #616c65;
+  --color-ink-faint: #59645d;
   --color-line: #e3d2ab;
   --color-line-soft: #eee2c5;
   --color-pine: #1f6b45;
   --color-pine-deep: #14462f;
   --color-pine-wash: #e4eedd;
   --color-ochre: #dc9a22;
-  --color-ochre-deep: #8f5c08;
+  --color-ochre-deep: #845508;
   --color-ochre-wash: #f8e3b4;
   --color-danger: #a8321f;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-body);
+  --font-sans: "Naira Sans", var(--font-body);
   --font-display: var(--font-display);
-  --font-mono: var(--font-figures);
+  --font-mono: "Naira Mono", var(--font-figures);
 }
 
 body {
@@ -69,5 +71,27 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .hero-step {
     transition: none;
+  }
+}
+
+/* Keyboard focus: a clear ring on everything you can reach by Tab. */
+:focus-visible {
+  outline: 3px solid var(--color-pine);
+  outline-offset: 2px;
+}
+.bg-pine:focus-visible,
+.bg-ink:focus-visible {
+  outline-color: var(--color-ochre-deep);
+}
+
+/* Targets in jump links land below the sticky header. */
+:target {
+  scroll-margin-top: 5.5rem;
+}
+
+/* Smooth jumps only for people who have not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
   }
 }

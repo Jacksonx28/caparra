@@ -4,7 +4,7 @@ import { SectionHead } from "./SectionHead";
 
 export default function WhyFloor() {
   return (
-    <section aria-labelledby="why-floor" className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+    <section id="after-hero" tabIndex={-1} aria-labelledby="why-floor" className="mx-auto w-full max-w-6xl scroll-mt-24 px-4 outline-none sm:px-6">
       <SectionHead
         id="why-floor"
         kicker="Why a floor"
@@ -35,7 +35,7 @@ export default function WhyFloor() {
           </div>
         </figure>
       </div>
-      <p className="mt-3 text-xs text-ink-faint">
+      <p className="mt-3 text-sm text-ink-soft">
         Source: CoinGecko hourly SOL/NGN and USDC/NGN, 90 days. The cover price for SOL is built from
         this: about 1.8% expected payout plus margin, re-weighted by the last 7 days of movement.
       </p>

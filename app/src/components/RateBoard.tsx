@@ -48,7 +48,7 @@ export default function RateBoard() {
         <RateCard label="SOL to naira" rate={data?.sol.ngn} change={data?.sol.change24h} />
         <RateCard label="USDC to naira" rate={data?.usdc.ngn} change={data?.usdc.change24h} />
       </div>
-      <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-faint">
+      <p className="mt-2 flex items-center gap-1.5 text-sm text-ink-soft">
         <i className="fa-solid fa-circle-info" aria-hidden />
         {error
           ? "Rates are not loading right now. Quotes pause until they return, nothing is priced on stale data."

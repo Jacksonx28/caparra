@@ -13,7 +13,7 @@ import {
 } from "@solana/spl-token";
 import { UNIT, explorerTx, shortAddr, tokenMeta } from "@/lib/constants";
 import { fmtCountdown, fmtDateTime, fmtNgn, fmtRate, fmtToken, rateFromScaled } from "@/lib/format";
-import { useChain } from "@/lib/hooks";
+import { useChain, useNow } from "@/lib/hooks";
 import type { QuoteJson } from "@/lib/types";
 
 const WalletMultiButton = dynamic(
@@ -23,7 +23,7 @@ const WalletMultiButton = dynamic(
 
 type Phase = "idle" | "paying" | "registering" | "done" | "payError" | "registerError";
 
-export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
+export default function PayView({ initialQuote, initialNow }: { initialQuote: QuoteJson; initialNow?: number }) {
   const { data: chain } = useChain();
   const quote =
     chain?.quotes.find((q) => q.pubkey === initialQuote.pubkey) ?? initialQuote;
@@ -46,13 +46,9 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
       .catch(() => setQr(null));
   }, [solanaPayUrl]);
 
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, []);
+  const now = useNow(initialNow ?? null);
   const floorRate = rateFromScaled(quote.quoteRateScaled) * (1 - quote.bandBps / 10000);
-  const windowPassed = quote.windowEnd * 1000 < nowMs;
+  const windowPassed = now !== null && quote.windowEnd <= now;
   const isOpen = quote.state === "open" && !quote.paymentRegistered && !windowPassed;
 
   async function register(signature: string) {
@@ -122,36 +118,44 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
 
   return (
     <div className="rounded-3xl border border-line bg-paper p-4 sm:p-6">
-      <p className="text-sm text-ink-faint">Payment request</p>
-      <h1 className="mt-1 font-display text-4xl font-semibold tabular-nums text-balance text-ink">
+      <p className="text-sm text-ink-soft">Payment request</p>
+      <h1 className="mt-1 font-display text-4xl font-semibold tabular-nums text-balance text-ink sm:text-5xl">
         {fmtNgn(quote.notionalNgn, quote.displayScale)}
       </h1>
-      <p className="mt-2 max-w-lg text-pretty text-ink-soft">
-        The merchant is paid in full at checkout:{" "}
-        <strong className="tabular-nums text-ink">
+      <p className="mt-2 text-lg text-ink">
+        You pay{" "}
+        <strong className="tabular-nums">
           {fmtToken(quote.tokenAmount, meta.symbol, quote.displayScale)}
-        </strong>{" "}
-        goes directly to the merchant&apos;s wallet ({shortAddr(quote.merchant, 6)}). Nothing is
-        held by Caparra. If the CoinGecko rate slips below {fmtRate(floorRate)} before{" "}
-        {fmtDateTime(quote.windowEnd)}, the guarantee pool tops the merchant up automatically.
+        </strong>
+        , straight to the merchant.
+      </p>
+      <p className="mt-2 max-w-lg text-pretty text-ink-soft">
+        The money goes directly to the merchant&apos;s wallet ({shortAddr(quote.merchant, 6)});
+        Caparra never holds it. The merchant&apos;s naira price is protected: if the CoinGecko rate
+        slips below {fmtRate(floorRate)} before {fmtDateTime(quote.windowEnd)}, the guarantee pool
+        tops the merchant up. That costs you nothing.
       </p>
 
       <dl className="mt-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div className="rounded-xl bg-cream p-3">
-          <dt className="text-ink-faint">Quoted rate</dt>
+          <dt className="text-ink-soft">Rate used</dt>
           <dd className="mt-0.5 font-medium tabular-nums">{fmtRate(rateFromScaled(quote.quoteRateScaled))}</dd>
         </div>
         <div className="rounded-xl bg-cream p-3">
-          <dt className="text-ink-faint">Band floor</dt>
+          <dt className="text-ink-soft">Protected down to</dt>
           <dd className="mt-0.5 font-medium tabular-nums">{fmtRate(floorRate)}</dd>
         </div>
         <div className="rounded-xl bg-cream p-3">
-          <dt className="text-ink-faint">Window</dt>
-          <dd className="mt-0.5 font-medium tabular-nums">{fmtCountdown(quote.windowEnd)}</dd>
+          <dt className="text-ink-soft">Cover ends</dt>
+          <dd className="mt-0.5 font-medium tabular-nums">
+            {now === null ? fmtDateTime(quote.windowEnd) : windowPassed ? `Ended ${fmtDateTime(quote.windowEnd)}` : fmtCountdown(quote.windowEnd, now)}
+          </dd>
         </div>
         <div className="rounded-xl bg-cream p-3">
-          <dt className="text-ink-faint">State</dt>
-          <dd className="mt-0.5 font-medium capitalize">{quote.paymentRegistered ? "paid" : quote.state}</dd>
+          <dt className="text-ink-soft">Status</dt>
+          <dd className="mt-0.5 font-medium">
+            {quote.paymentRegistered ? "Paid" : quote.state === "open" ? (windowPassed ? "Expired" : "Waiting for payment") : quote.state[0].toUpperCase() + quote.state.slice(1)}
+          </dd>
         </div>
       </dl>
 
@@ -166,9 +170,23 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
             />
           )}
           <div className="flex flex-col items-start gap-3">
-            <p className="text-sm text-pretty text-ink-soft">
-              Scan the QR with any Solana wallet, or connect a wallet here and pay. The wallet must
-              hold devnet {meta.symbol} for this demo payment.
+            <h2 className="font-display text-xl font-semibold text-ink">How to pay</h2>
+            <ol className="list-decimal space-y-1 pl-5 text-pretty text-ink-soft">
+              <li>Open a Solana wallet app, such as Phantom, Solflare or Backpack.</li>
+              <li>
+                Scan this code, or on this phone tap{" "}
+                <a href={solanaPayUrl} className="font-semibold text-pine underline underline-offset-2">
+                  open in my wallet app
+                </a>
+                . You can also connect a wallet below.
+              </li>
+              <li>
+                Check the amount, {fmtToken(quote.tokenAmount, meta.symbol, quote.displayScale)}, and
+                approve. The merchant is paid at once.
+              </li>
+            </ol>
+            <p className="text-sm text-ink-soft">
+              This is a devnet demo: the wallet must hold devnet {meta.symbol}, which has no real value.
             </p>
             <div className="[&_.wallet-adapter-button]:rounded-full [&_.wallet-adapter-button]:bg-ink">
               <WalletMultiButton />
@@ -178,7 +196,7 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
                 type="button"
                 onClick={pay}
                 disabled={phase === "paying" || phase === "registering"}
-                className="rounded-full bg-pine px-5 py-3 font-semibold text-paper hover:bg-pine-deep disabled:opacity-50"
+                className="min-h-12 rounded-full bg-pine px-5 py-3 font-semibold text-paper hover:bg-pine-deep disabled:opacity-50"
               >
                 {phase === "paying"
                   ? "Paying…"
@@ -191,16 +209,17 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
               <button
                 type="button"
                 onClick={() => register(paySig).catch((err) => setMessage(err instanceof Error ? err.message : "Registration failed"))}
-                className="rounded-full border border-line px-5 py-2.5 text-sm font-medium text-ink"
+                className="min-h-11 rounded-full border border-line px-5 py-2.5 text-sm font-medium text-ink"
               >
                 Retry recording the payment
               </button>
             )}
-            {message && (
-              <p role={phase === "payError" || phase === "registerError" ? "alert" : undefined} className="text-sm text-ink">
-                {message}
-              </p>
-            )}
+            <p
+              role={phase === "payError" || phase === "registerError" ? "alert" : "status"}
+              className={message ? "text-sm text-ink" : "sr-only"}
+            >
+              {message}
+            </p>
             {paySig && (
               <a href={explorerTx(paySig)} target="_blank" rel="noreferrer" className="text-sm text-pine underline-offset-2 hover:underline">
                 Payment transaction
@@ -235,7 +254,7 @@ export default function PayView({ initialQuote }: { initialQuote: QuoteJson }) {
           )}
         </div>
       )}
-      <p className="mt-4 text-xs text-ink-faint">
+      <p className="mt-4 text-sm text-ink-soft">
         Rates by CoinGecko. This is a devnet demo: amounts are devnet tokens, and the quote was
         issued by the Caparra service wallet acting as the demo merchant.
       </p>

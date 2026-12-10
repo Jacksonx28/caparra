@@ -32,7 +32,7 @@ export default function SiteFooter() {
           </ul>
         </div>
       </div>
-      <div className="mx-auto mt-10 flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-ink-faint sm:px-6">
+      <div className="mx-auto mt-10 flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-sm text-ink-soft sm:px-6">
         <p>Runs on Solana devnet. Amounts are devnet tokens.</p>
         <p>The merchant is paid in full at checkout. The pool only tops up if the rate slips.</p>
       </div>

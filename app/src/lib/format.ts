@@ -70,6 +70,14 @@ export function fmtTimeAgo(unixSeconds: number, now = Date.now() / 1000): string
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
+/** The cover window, true to the moment: open with time left, or ended. */
+export function fmtWindow(endUnix: number, now: number, short = false): string {
+  if (now >= endUnix) return `window ended ${fmtDateTime(endUnix)}`;
+  return short
+    ? `window ends ${fmtDateTime(endUnix)}`
+    : `window open, ${fmtCountdown(endUnix, now)} (ends ${fmtDateTime(endUnix)})`;
+}
+
 export function fmtCountdown(unixSeconds: number, now = Date.now() / 1000): string {
   const diff = unixSeconds - now;
   if (diff <= 0) return "window closed";

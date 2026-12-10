@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { explorerAddress, explorerTx, shortAddr, tokenMeta } from "@/lib/constants";
 import {
+  fmtBps,
   fmtCountdown,
   fmtDateTime,
   fmtNgn,
   fmtRate,
   fmtRaw,
   fmtToken,
+  fmtWindow,
   rateFromScaled,
 } from "@/lib/format";
-import { useChain } from "@/lib/hooks";
+import { useChain, useNow } from "@/lib/hooks";
 import { computePayout } from "@/lib/maths";
 import { SETTLEMENT_SNAPSHOTS } from "@/lib/seed";
 import type { QuoteJson } from "@/lib/types";
@@ -29,14 +31,35 @@ export function StateChip({ quote }: { quote: QuoteJson }) {
     held: "bg-ochre-wash text-ochre-deep",
   };
   return (
-    <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium capitalize", styles[label] ?? styles.closed)}>
+    <span className={cn("rounded-full px-2.5 py-0.5 text-sm font-medium capitalize", styles[label] ?? styles.closed)}>
       {label}
     </span>
   );
 }
 
+/** "window open, 2d 19h left (ends …)" until the window ends, then "window ended …". */
+function WindowWords({ quote, now, short = false }: { quote: QuoteJson; now: number | null; short?: boolean }) {
+  // settled, closed and held quotes are past their window whatever the device clock says
+  const over = quote.state === "settled" || quote.state === "closed" || quote.state === "held";
+  if (over) return <>window ended {fmtDateTime(quote.windowEnd)}</>;
+  if (now === null) return <>window until {fmtDateTime(quote.windowEnd)}</>;
+  return <>{fmtWindow(quote.windowEnd, now, short)}</>;
+}
+
+/** where an unsettled quote stands, in one line */
+function openLine(q: QuoteJson, now: number | null): string {
+  const ended = now !== null && now >= q.windowEnd;
+  if (q.paymentRegistered) {
+    if (ended) return "Paid in full. The window has ended; the keeper settles it next.";
+    return now === null ? "Paid in full." : `Paid in full. ${fmtCountdown(q.windowEnd, now)} on the cover.`;
+  }
+  if (ended) return "No payment arrived before the window ended.";
+  return now === null ? "Waiting for payment." : `Waiting for payment. ${fmtCountdown(q.windowEnd, now)}.`;
+}
+
 export function ReceiptsList() {
   const { data, error } = useChain();
+  const now = useNow();
   if (!data) {
     return (
       <div className="space-y-3" aria-label="Loading receipts">
@@ -81,7 +104,7 @@ export function ReceiptsList() {
                   </p>
                   <p className="mt-0.5 text-sm text-ink-faint">
                     Quoted at {fmtRate(rateFromScaled(q.quoteRateScaled))} per {meta.symbol} · band{" "}
-                    {(q.bandBps / 100).toFixed(2)}% · window ends {fmtDateTime(q.windowEnd)}
+                    {(q.bandBps / 100).toFixed(2)}% · <WindowWords quote={q} now={now} short />
                   </p>
                 </div>
                 <StateChip quote={q} />
@@ -93,12 +116,10 @@ export function ReceiptsList() {
                     ? q.paymentRegistered
                       ? "Settled with no top-up owed."
                       : "Closed with no payment registered."
-                    : q.paymentRegistered
-                      ? `Paid in full. ${fmtCountdown(q.windowEnd)}.`
-                      : `Waiting for payment. ${fmtCountdown(q.windowEnd)}.`}
+                    : openLine(q, now)}
               </p>
               {meta.rehearsalMint && (
-                <p className="mt-1 text-xs text-ochre-deep">Rehearsal record on a test mint, 9 Dec 2026.</p>
+                <p className="mt-1 text-sm text-ochre-deep">Rehearsal record on a test mint, 9 Dec 2026.</p>
               )}
             </Link>
           </li>
@@ -117,8 +138,9 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function ReceiptDetail({ initialQuote }: { initialQuote: QuoteJson }) {
+export function ReceiptDetail({ initialQuote, initialNow }: { initialQuote: QuoteJson; initialNow?: number }) {
   const { data } = useChain();
+  const now = useNow(initialNow ?? null);
   const q = data?.quotes.find((x) => x.pubkey === initialQuote.pubkey) ?? initialQuote;
   const meta = tokenMeta(q.mint);
   const quoteRate = rateFromScaled(q.quoteRateScaled);
@@ -128,6 +150,24 @@ export function ReceiptDetail({ initialQuote }: { initialQuote: QuoteJson }) {
     ? computePayout(q.tokenAmount, q.quoteRateScaled, q.bandBps, q.settlementRateScaled)
     : null;
   const snapshot = SETTLEMENT_SNAPSHOTS[q.pubkey];
+  const slip = settleRate !== null ? ((quoteRate - settleRate) / quoteRate) * 100 : null;
+  // the whole receipt in one plain sentence
+  const inShort =
+    q.state === "held"
+      ? "The keeper's two rate reads disagreed, so the top-up is on hold until they agree. Nothing is paid on a contested rate."
+      : maths && maths.payout > 0
+        ? `The rate fell ${slip!.toFixed(1)}% before the window closed, past the ${fmtBps(q.bandBps)} band. The pool sent the merchant ${fmtToken(maths.payout, meta.symbol, q.displayScale)} automatically, so the sale kept its protected naira value.`
+        : maths
+          ? `The rate ${slip! > 0 ? `fell only ${slip!.toFixed(1)}%` : "held or rose"} before the window closed, inside the ${fmtBps(q.bandBps)} band, so no top-up was needed.`
+          : q.paymentRegistered
+            ? now !== null && now >= q.windowEnd
+              ? `Paid in full. The guarantee window ended ${fmtDateTime(q.windowEnd)}; the keeper checks the rate and settles it here next.`
+              : `Paid in full. The guarantee runs until ${fmtDateTime(q.windowEnd)}, then the keeper checks the rate and settles it.`
+            : q.state === "open"
+              ? now !== null && now >= q.windowEnd
+                ? `No payment arrived before the window ended ${fmtDateTime(q.windowEnd)}, so no cover was used.`
+                : `Waiting for the buyer to pay. The quote's cover runs until ${fmtDateTime(q.windowEnd)}.`
+              : "This quote closed without a payment, so no cover was used.";
 
   return (
     <div className="space-y-4">
@@ -138,8 +178,8 @@ export function ReceiptDetail({ initialQuote }: { initialQuote: QuoteJson }) {
               {fmtNgn(q.notionalNgn, q.displayScale)} in {meta.symbol}
             </h1>
             <p className="mt-1 text-sm text-ink-faint">
-              Merchant {shortAddr(q.merchant, 6)} · quote {q.pubkey.slice(0, 8)}… · window ended{" "}
-              {fmtDateTime(q.windowEnd)}
+              Merchant {shortAddr(q.merchant, 6)} · quote {q.pubkey.slice(0, 8)}… ·{" "}
+              <WindowWords quote={q} now={now} />
             </p>
           </div>
           <StateChip quote={q} />
@@ -150,6 +190,10 @@ export function ReceiptDetail({ initialQuote }: { initialQuote: QuoteJson }) {
             lifecycle could be proven with real transactions before the demo.
           </p>
         )}
+        <div className="mt-4 rounded-2xl border border-line bg-cream p-4">
+          <h2 className="font-mono text-xs uppercase text-pine">In short</h2>
+          <p className="mt-1 text-pretty text-ink sm:text-lg">{inShort}</p>
+        </div>
         <p className="mt-3 text-sm text-pretty text-ink-soft">
           The merchant was paid in full at checkout. This receipt is the public record of the
           guarantee that stood behind the price: both rate snapshots, the maths done in the open,
@@ -172,7 +216,7 @@ export function ReceiptDetail({ initialQuote }: { initialQuote: QuoteJson }) {
               <span className="break-all font-mono text-xs">{q.quoteSnapshotHash.slice(0, 16)}…</span>
             </Row>
           </dl>
-          <p className="mt-2 text-xs text-ink-faint">Rate source: CoinGecko, read when the quote was written.</p>
+          <p className="mt-2 text-sm text-ink-soft">Rate source: CoinGecko, read when the quote was written.</p>
         </section>
 
         <section aria-label="Settlement snapshot" className="rounded-3xl border border-line bg-paper p-4 sm:p-5">
@@ -196,9 +240,9 @@ export function ReceiptDetail({ initialQuote }: { initialQuote: QuoteJson }) {
                   <span className="break-all font-mono text-xs">{q.settlementSnapshotHash.slice(0, 16)}…</span>
                 </Row>
               </dl>
-              {snapshot && <p className="mt-2 text-xs text-ink-faint">{snapshot.sourceNote}</p>}
+              {snapshot && <p className="mt-2 text-sm text-ink-soft">{snapshot.sourceNote}</p>}
               {!snapshot && (
-                <p className="mt-2 text-xs text-ink-faint">
+                <p className="mt-2 text-sm text-ink-soft">
                   The keeper checks two CoinGecko reads against each other and only settles when
                   they agree within 1%. The combined snapshot is hashed onchain.
                 </p>
@@ -208,7 +252,9 @@ export function ReceiptDetail({ initialQuote }: { initialQuote: QuoteJson }) {
             <p className="mt-2 text-sm text-pretty text-ink-soft">
               {q.state === "closed"
                 ? "This quote closed with no settlement rate recorded: no payment was registered before the window ended."
-                : `Not settled yet. ${fmtCountdown(q.windowEnd)}. When the window closes the keeper reads the rate twice and settles here.`}
+                : now !== null && now >= q.windowEnd
+                  ? "Not settled yet. The window has ended: the keeper reads the rate twice and settles here shortly."
+                  : `Not settled yet.${now !== null ? ` ${fmtCountdown(q.windowEnd, now)}.` : ""} When the window closes the keeper reads the rate twice and settles here.`}
             </p>
           )}
         </section>

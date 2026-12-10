@@ -12,6 +12,13 @@ async function getQuote(pda: string) {
   return chain.quotes.find((q) => q.pubkey === pda);
 }
 
+/** the quote and the time it was read, so the first paint tells the window's state right */
+async function getQuoteNow(pda: string) {
+  const chain = await fetchChain();
+  const quote = chain.quotes.find((q) => q.pubkey === pda);
+  return quote ? { quote, now: chain.fetchedAt } : undefined;
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -38,11 +45,11 @@ export default async function PayPage({
   params: Promise<{ pda: string }>;
 }) {
   const { pda } = await params;
-  const quote = await getQuote(pda).catch(() => undefined);
-  if (!quote) notFound();
+  const found = await getQuoteNow(pda).catch(() => undefined);
+  if (!found) notFound();
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
-      <PayView initialQuote={quote} />
+      <PayView initialQuote={found.quote} initialNow={found.now} />
     </div>
   );
 }

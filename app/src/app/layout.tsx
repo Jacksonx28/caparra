@@ -81,9 +81,17 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${figures.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-cream font-sans text-ink">
+        <a
+          href="#content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:font-semibold focus:text-paper"
+        >
+          Skip to content
+        </a>
         <Providers>
           <SiteHeader />
-          <main className="flex-1">{children}</main>
+          <main id="content" tabIndex={-1} className="flex-1 outline-none">
+            {children}
+          </main>
           <SiteFooter />
         </Providers>
       </body>

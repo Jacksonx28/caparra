@@ -92,7 +92,7 @@ export default function RateWeekChart() {
             stroke="#dc9a22"
             strokeWidth="6"
           />
-          <text x={W - PAD.r} y={built.floorY - 10} fontSize="17" fill="#8f5c08" textAnchor="end">
+          <text x={W - PAD.r} y={built.floorY - 10} fontSize="17" fill="#845508" textAnchor="end">
             Band floor for a quote at the week&apos;s high: {fmtRate(stats.bandFloor)}
           </text>
           <path d={built.line} fill="none" stroke="#1f6b45" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
@@ -100,40 +100,40 @@ export default function RateWeekChart() {
           <text x={Math.min(built.peak[0] + 12, W - 320)} y={built.peak[1] - 12} fontSize="17" fill="#16241d">
             High {fmtRate(fall.peakRate)} · {fmtDay(fall.peakT)}
           </text>
-          <circle cx={built.trough[0]} cy={built.trough[1]} r="6" fill="#8f5c08" />
+          <circle cx={built.trough[0]} cy={built.trough[1]} r="6" fill="#845508" />
           <text
             x={Math.max(built.trough[0] - 12, 300)}
             y={built.trough[1] + 26}
             fontSize="17"
-            fill="#8f5c08"
+            fill="#845508"
             textAnchor="end"
           >
             Low {fmtRate(fall.troughRate)} · {fmtDay(fall.troughT)}
           </text>
-          <text x={PAD.l} y={H - 8} fontSize="15" fill="#616c65">
+          <text x={PAD.l} y={H - 8} fontSize="15" fill="#59645d">
             {fmtDay(stats.fromT)}
           </text>
-          <text x={W - PAD.r} y={H - 8} fontSize="15" fill="#616c65" textAnchor="end">
+          <text x={W - PAD.r} y={H - 8} fontSize="15" fill="#59645d" textAnchor="end">
             {fmtDay(stats.toT)}
           </text>
         </svg>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl bg-cream p-4">
-            <p className="text-xs text-ink-faint">Biggest fall in the week</p>
+            <p className="text-sm text-ink-soft">Biggest fall in the week</p>
             <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-ink">
               {fall.pct.toFixed(1)}% down
             </p>
-            <p className="text-xs text-pretty text-ink-faint">
+            <p className="text-sm text-pretty text-ink-soft">
               From {fmtRate(fall.peakRate)} on {fmtDay(fall.peakT)} to {fmtRate(fall.troughRate)} on{" "}
               {fmtDay(fall.troughT)}.
             </p>
           </div>
           <div className="rounded-2xl bg-cream p-4">
-            <p className="text-xs text-ink-faint">When the pool would have stepped in</p>
+            <p className="text-sm text-ink-soft">When the pool would have stepped in</p>
             <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-ink">
               {stats.firstCrossT ? fmtDay(stats.firstCrossT) : "Not this week"}
             </p>
-            <p className="text-xs text-pretty text-ink-faint">
+            <p className="text-sm text-pretty text-ink-soft">
               A quote written at the high with a 2% band defends a floor of {fmtRate(stats.bandFloor)}.
               {stats.firstCrossT
                 ? " The real rate crossed that floor on the date above."
@@ -141,15 +141,15 @@ export default function RateWeekChart() {
             </p>
           </div>
           <div className="rounded-2xl bg-cream p-4">
-            <p className="text-xs text-ink-faint">Where the rate ended</p>
+            <p className="text-sm text-ink-soft">Where the rate ended</p>
             <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-ink">{fmtRate(stats.endRate)}</p>
-            <p className="text-xs text-pretty text-ink-faint">
+            <p className="text-sm text-pretty text-ink-soft">
               Started the week at {fmtRate(stats.startRate)}. Movement like this is the normal week,
               not the bad week.
             </p>
           </div>
         </div>
-        <p className="mt-3 text-xs text-ink-faint">
+        <p className="mt-3 text-sm text-ink-soft">
           {liveOk
             ? `Live from CoinGecko through this site's own API route (${live!.source}). Rates by CoinGecko.`
             : `Recorded from CoinGecko (${snapshot.source}), ${fmtDay(snapshot.fromT)} to ${fmtDay(snapshot.toT)}, kept in the repo as the fallback snapshot. Rates by CoinGecko.`}

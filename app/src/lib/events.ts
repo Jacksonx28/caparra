@@ -1,4 +1,5 @@
-import { fmtNgn, fmtToken, rateFromScaled } from "./format";
+import { fmtNgn, fmtRate, fmtToken, rateFromScaled } from "./format";
+import { computePayout } from "./maths";
 import { tokenMeta } from "./constants";
 import { SEED_EVENTS, type LedgerEvent } from "./seed";
 import type { ChainJson } from "./types";
@@ -41,19 +42,38 @@ export function buildEvents(chain: ChainJson | null): LedgerEvent[] {
       });
     }
     if (q.state === "settled" || q.state === "closed") {
-      const settleRate = rateFromScaled(q.settlementRateScaled);
-      events.push({
-        id: `live-settle-${q.pubkey}`,
-        ts: q.windowEnd,
-        kind: q.state === "settled" ? "payout" : "settlement",
-        title: q.state === "settled" ? "Pool paid the top-up" : "Keeper settled the quote",
-        detail:
-          q.state === "settled"
-            ? `The rate settled at ₦${settleRate.toLocaleString("en-NG")} and the pool topped the merchant up automatically.`
-            : `The window closed with the rate at ₦${settleRate.toLocaleString("en-NG")}; no top-up was owed.`,
-        quotePda: q.pubkey,
-        rehearsal: false,
-      });
+      // the same reading as the receipts: unpaid quotes expire, paid ones
+      // settle, and only a settlement under the floor pays a top-up
+      const rated = q.settlementRateScaled > 0;
+      const payout = rated
+        ? computePayout(q.tokenAmount, q.quoteRateScaled, q.bandBps, q.settlementRateScaled).payout
+        : 0;
+      const rate = fmtRate(rateFromScaled(q.settlementRateScaled));
+      const base = { id: `live-settle-${q.pubkey}`, ts: q.windowEnd, quotePda: q.pubkey, rehearsal: false };
+      if (!q.paymentRegistered) {
+        events.push({
+          ...base,
+          kind: "expiry",
+          title: "Unpaid quote expired",
+          detail: "The quote reached the end of its window with no payment registered. The keeper closed it and released its cover.",
+        });
+      } else if (payout > 0) {
+        events.push({
+          ...base,
+          kind: "payout",
+          title: "Pool paid the top-up",
+          detail: `The rate settled at ${rate}, under the floor, and the pool sent the merchant ${fmtToken(payout, meta.symbol, q.displayScale)} automatically.`,
+        });
+      } else {
+        events.push({
+          ...base,
+          kind: "settlement",
+          title: "Keeper settled the quote",
+          detail: rated
+            ? `The window closed with the rate at ${rate}, inside the band, so no top-up was owed.`
+            : "The window closed and the keeper settled the quote with no top-up owed.",
+        });
+      }
     }
   }
   return events.sort((a, b) => b.ts - a.ts);

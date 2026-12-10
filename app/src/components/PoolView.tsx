@@ -35,7 +35,7 @@ export default function PoolView() {
           <p className="mt-1 text-3xl font-semibold tabular-nums text-ink">
             {data ? totalQuotes : "…"}
           </p>
-          <p className="mt-1 text-xs text-ink-faint">Read live from the chain.</p>
+          <p className="mt-1 text-sm text-ink-soft">Read live from the chain.</p>
         </div>
         <div className="rounded-3xl border border-line bg-paper p-4 sm:col-span-2">
           <p className="text-sm text-ink-faint">What the pools hold and owe</p>
@@ -119,7 +119,7 @@ export default function PoolView() {
               );
             })}
           </ul>
-          <p className="mt-2 text-xs text-ink-faint">
+          <p className="mt-2 text-sm text-ink-soft">
             Solana devnet. The pools are seeded with devnet funds for the demo, and demo quotes are
             labelled as such on their receipts.
           </p>

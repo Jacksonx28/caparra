@@ -1,5 +1,6 @@
 import HeroFilm from "@/components/HeroFilm";
 import HomeStrip from "@/components/HomeStrip";
+import PlainWords from "@/components/PlainWords";
 import ProvenRun from "@/components/ProvenRun";
 import QuoteForm from "@/components/QuoteForm";
 import RateBoard from "@/components/RateBoard";
@@ -15,12 +16,13 @@ export default function Home() {
       <RateWeekChart />
       <ProvenRun />
       <HomeStrip />
+      <PlainWords />
       <section id="make-link" aria-labelledby="make-link-title" className="mx-auto w-full max-w-6xl scroll-mt-24 px-4 sm:px-6">
         <SectionHead
           id="make-link-title"
           kicker="Try it on devnet"
           title="Make a payment link."
-          lede="Name the price in naira, pick SOL or USDC, choose your band. You get a payment page, a Solana Pay QR and a Blink."
+          lede="Name the price in naira, pick SOL or USDC and choose your band. You get a payment page and a QR code your buyer can scan with any Solana wallet."
         />
         <div className="mt-8 grid gap-4">
           <RateBoard />

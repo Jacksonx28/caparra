@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { CREATABLE_MINTS, TOKENS, UNIT, explorerTx } from "@/lib/constants";
@@ -46,6 +46,9 @@ export default function QuoteForm() {
   const [issued, setIssued] = useState<IssuedQuote | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const doneRef = useRef<HTMLHeadingElement>(null);
+  const uid = useId();
+  const ids = { amount: `${uid}-amount`, band: `${uid}-band`, window: `${uid}-window` };
 
   const rate = rates ? (meta.symbol === "SOL" ? rates.sol.ngn : rates.usdc.ngn) : undefined;
   const derivation = useMemo(
@@ -101,6 +104,8 @@ export default function QuoteForm() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not create the link");
       setIssued(json as IssuedQuote);
+      // take keyboard and screen-reader users straight to the result
+      requestAnimationFrame(() => doneRef.current?.focus());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create the link");
     } finally {
@@ -120,52 +125,67 @@ export default function QuoteForm() {
         </p>
 
         <form onSubmit={submit} className="mt-5 grid gap-4 sm:grid-cols-2">
-          <label className="block">
-            <span className="text-sm font-medium text-ink">Amount in naira</span>
-            <span className="mt-1 flex items-center rounded-xl border border-line px-3 focus-within:border-pine focus-within:ring-2 focus-within:ring-pine/20">
-              <span className="text-ink-faint">₦</span>
+          <div>
+            <label htmlFor={ids.amount} className="text-sm font-medium text-ink">
+              Price in naira
+            </label>
+            <span className="mt-1 flex min-h-12 items-center rounded-xl border border-line bg-paper px-3 focus-within:border-pine focus-within:ring-2 focus-within:ring-pine/20">
+              <span className="text-ink-soft" aria-hidden>₦</span>
               <input
+                id={ids.amount}
                 inputMode="numeric"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ""))}
-                className="w-full px-2 py-2.5 tabular-nums outline-none"
-                aria-label="Amount in naira"
+                autoComplete="off"
+                enterKeyHint="done"
+                value={amount ? Number(amount).toLocaleString("en-NG") : ""}
+                onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, "").slice(0, 12))}
+                aria-describedby={`${ids.amount}-help`}
+                className="w-full px-2 py-2.5 text-lg tabular-nums outline-none"
               />
             </span>
-          </label>
+            <p id={`${ids.amount}-help`} className="mt-1 text-sm text-ink-soft">
+              The price on your tag. This is the naira value the guarantee protects.
+            </p>
+          </div>
 
-          <label className="block">
-            <span className="text-sm font-medium text-ink">Paid in</span>
-            <span className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Token">
+          <fieldset>
+            <legend className="text-sm font-medium text-ink">The buyer pays in</legend>
+            <div className="mt-1 grid grid-cols-2 gap-2">
               {CREATABLE_MINTS.map((m) => (
-                <button
+                <label
                   key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={mint === m}
-                  onClick={() => setMint(m)}
                   className={cn(
-                    "rounded-xl border px-3 py-2.5 text-sm font-medium",
-                    mint === m
-                      ? "border-pine bg-pine text-paper"
-                      : "border-line text-ink-soft",
+                    "flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pine",
+                    mint === m ? "border-pine bg-pine text-paper" : "border-line bg-paper text-ink-soft hover:text-ink",
                   )}
                 >
+                  <input
+                    type="radio"
+                    name={`${uid}-token`}
+                    value={m}
+                    checked={mint === m}
+                    onChange={() => setMint(m)}
+                    className="sr-only"
+                  />
                   {TOKENS[m].symbol}
-                </button>
+                  <span className="font-normal opacity-80">{TOKENS[m].symbol === "USDC" ? "dollar coin" : "Solana"}</span>
+                </label>
               ))}
-            </span>
-          </label>
+            </div>
+            <p className="mt-1 text-sm text-ink-soft">
+              SOL moves with the market. USDC is a digital dollar, so it moves much less.
+            </p>
+          </fieldset>
 
-          <label className="block">
-            <span className="text-sm font-medium text-ink">
-              Band: the slip you accept before the pool steps in
-            </span>
+          <div>
+            <label htmlFor={ids.band} className="text-sm font-medium text-ink">
+              Band: how far the rate may fall before the pool pays you
+            </label>
             <select
+              id={ids.band}
               value={bandBps}
               onChange={(e) => setBandBps(Number(e.target.value))}
-              className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/20"
-              aria-label="Band in percent"
+              aria-describedby={`${ids.band}-help`}
+              className="mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:ring-2 focus:ring-pine/20"
             >
               {BANDS.map((b) => (
                 <option key={b} value={b}>
@@ -175,15 +195,23 @@ export default function QuoteForm() {
                 </option>
               ))}
             </select>
-          </label>
+            <p id={`${ids.band}-help`} className="mt-1 text-sm text-ink-soft">
+              {notional > 0
+                ? `With a ${fmtBps(bandBps)} band, if the rate falls the pool keeps this sale worth at least ₦${Math.floor(notional * (1 - bandBps / 10000)).toLocaleString("en-NG")} (for falls of up to 10%).`
+                : "The smaller the band, the sooner the pool steps in."}
+            </p>
+          </div>
 
-          <label className="block">
-            <span className="text-sm font-medium text-ink">Cover window</span>
+          <div>
+            <label htmlFor={ids.window} className="text-sm font-medium text-ink">
+              Cover window
+            </label>
             <select
+              id={ids.window}
               value={windowSeconds}
               onChange={(e) => setWindowSeconds(Number(e.target.value))}
-              className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/20"
-              aria-label="Cover window"
+              aria-describedby={`${ids.window}-help`}
+              className="mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:ring-2 focus:ring-pine/20"
             >
               {WINDOWS.map((w) => (
                 <option key={w.seconds} value={w.seconds}>
@@ -192,15 +220,18 @@ export default function QuoteForm() {
                 </option>
               ))}
             </select>
-          </label>
+            <p id={`${ids.window}-help`} className="mt-1 text-sm text-ink-soft">
+              How long the guarantee lasts after the quote is written: time to swap to naira.
+            </p>
+          </div>
 
-          <div className="rounded-xl bg-cream p-3 sm:col-span-2">
+          <div className="rounded-xl bg-cream p-4 sm:col-span-2">
             {rate ? (
               <>
                 <p className="text-sm text-ink">
-                  At {fmtRate(rate)} per {meta.symbol} (CoinGecko, live), the buyer pays{" "}
-                  <strong className="tabular-nums">{fmtToken(tokenAmount, meta.symbol)}</strong>.
-                  Your cover costs{" "}
+                  At today&apos;s rate of {fmtRate(rate)} per {meta.symbol} (live from CoinGecko), the
+                  buyer pays <strong className="tabular-nums">{fmtToken(tokenAmount, meta.symbol)}</strong>.
+                  Your cover, the premium, costs{" "}
                   <strong className="tabular-nums">
                     {fmtBps(derivation.premiumBps)} ({fmtToken(premium, meta.symbol)})
                   </strong>
@@ -227,7 +258,7 @@ export default function QuoteForm() {
                 )}
               </>
             ) : (
-              <p className="text-sm text-ink-faint">Reading the live CoinGecko rate…</p>
+              <p className="text-sm text-ink-soft">Reading the live CoinGecko rate…</p>
             )}
           </div>
 
@@ -240,11 +271,11 @@ export default function QuoteForm() {
           <button
             type="submit"
             disabled={busy || !rate || notional <= 0}
-            className="rounded-full bg-pine px-5 py-3 font-semibold text-paper hover:bg-pine-deep disabled:opacity-50 sm:col-span-2"
+            className="min-h-12 rounded-full bg-pine px-5 py-3 font-semibold text-paper hover:bg-pine-deep disabled:opacity-50 sm:col-span-2"
           >
-            {busy ? "Writing the quote onchain…" : "Create the payment link"}
+            {busy ? "Writing the quote onchain…" : !rate ? "Waiting for the live rate…" : "Create the payment link"}
           </button>
-          <p className="text-xs text-ink-faint sm:col-span-2">
+          <p className="text-sm text-ink-soft sm:col-span-2">
             Demo honesty: on this devnet demo the Caparra service wallet signs as the merchant and
             pays the premium from its own account, so you can watch a full quote without connecting
             anything. In production the merchant signs from their own wallet.
@@ -252,8 +283,8 @@ export default function QuoteForm() {
         </form>
 
         {issued && (
-          <div className="mt-6 rounded-2xl border border-pine/30 bg-pine-wash p-4">
-            <h3 className="flex items-center gap-2 font-semibold text-ink">
+          <div className="mt-6 rounded-2xl border border-pine/30 bg-pine-wash p-4" role="status">
+            <h3 ref={doneRef} tabIndex={-1} className="flex items-center gap-2 font-semibold text-ink outline-none">
               <i className="fa-solid fa-link text-pine" aria-hidden />
               Your payment link is live
             </h3>
@@ -283,7 +314,7 @@ export default function QuoteForm() {
                   <CopyRow label="Blink" value={blinkUrl} copied={copied === "blink"} onCopy={() => copy(blinkUrl, "blink")} />
                   <CopyRow label="Solana Pay" value={solanaPayUrl} copied={copied === "pay"} onCopy={() => copy(solanaPayUrl, "pay")} />
                 </div>
-                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-faint">
+                <p className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
                   <Link href={issued.payPath} className="text-pine underline-offset-2 hover:underline">
                     Open the buyer view
                   </Link>
@@ -316,15 +347,15 @@ function CopyRow({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-24 shrink-0 text-xs font-medium text-ink-faint">{label}</span>
-      <code className="min-w-0 flex-1 truncate rounded-lg bg-paper px-2 py-1.5 text-xs text-ink">
+      <span className="w-24 shrink-0 text-sm font-medium text-ink-soft">{label}</span>
+      <code className="min-w-0 flex-1 truncate rounded-lg bg-paper px-2 py-2 text-sm text-ink">
         {value}
       </code>
       <button
         type="button"
         onClick={onCopy}
         aria-label={`Copy ${label}`}
-        className="shrink-0 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-xs text-ink"
+        className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-paper px-3 text-sm text-ink"
       >
         <i className={copied ? "fa-solid fa-check" : "fa-regular fa-copy"} aria-hidden />{" "}
         {copied ? "Copied" : "Copy"}

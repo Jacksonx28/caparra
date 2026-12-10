@@ -34,7 +34,7 @@ export function EventRow({ event, compact = false }: { event: LedgerEvent; compa
           )}
         </p>
         {!compact && <p className="mt-0.5 text-sm text-pretty text-ink-soft">{event.detail}</p>}
-        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-faint">
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
           <span>{fmtDateTime(event.ts)}</span>
           {event.tx && (
             <a
@@ -82,7 +82,7 @@ export function GuaranteeStrip({ events }: { events: LedgerEvent[] }) {
           ))}
         </ul>
       </div>
-      <p className="mt-3 text-xs text-ink-faint">
+      <p className="mt-3 text-sm text-ink-soft">
         Seeded from real devnet rehearsal runs on 9 Dec 2026 and labelled as such. New quotes appear from the chain as they happen.
       </p>
     </section>
