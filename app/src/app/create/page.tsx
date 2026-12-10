@@ -29,7 +29,7 @@ export default function CreatePage() {
           title="Make a payment link."
           lede="Name the price in naira, pick SOL or USDC and choose your band. You get a payment page and a QR code your buyer can scan with any Solana wallet."
         />
-        <div className="mt-8 grid gap-4">
+        <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-4">
           <RateBoard />
           <QuoteForm />
         </div>

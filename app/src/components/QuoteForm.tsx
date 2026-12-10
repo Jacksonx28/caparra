@@ -114,7 +114,7 @@ export default function QuoteForm() {
   }
 
   return (
-    <section aria-label="Create a payment link">
+    <section aria-label="Create a payment link" className="min-w-0">
       <div
         data-reveal=""
         style={{ "--rv-delay": "90ms" } as CSSProperties}

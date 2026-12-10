@@ -43,7 +43,7 @@ function RateCard({
 export default function RateBoard() {
   const { data, error } = useRates();
   return (
-    <section aria-label="Live rates" data-reveal="">
+    <section aria-label="Live rates" data-reveal="" className="min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row">
         <RateCard label="SOL to naira" rate={data?.sol.ngn} change={data?.sol.change24h} />
         <RateCard label="USDC to naira" rate={data?.usdc.ngn} change={data?.usdc.change24h} />
