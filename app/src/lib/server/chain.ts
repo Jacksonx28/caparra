@@ -93,6 +93,9 @@ export async function fetchChain(): Promise<ChainJson> {
     },
   );
 
-  quotes.sort((a, b) => b.windowEnd - a.windowEnd);
+  // newest first by issue time (quoteId is the issue timestamp), so a fresh
+  // short-window quote leads the receipts instead of sinking below older
+  // long-window ones
+  quotes.sort((a, b) => Number(b.quoteId) - Number(a.quoteId) || b.windowEnd - a.windowEnd);
   return { pools, quotes, fetchedAt: Math.floor(Date.now() / 1000) };
 }
