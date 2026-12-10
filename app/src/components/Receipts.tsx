@@ -126,7 +126,7 @@ export function ReceiptsList() {
                     : openLine(q, now)}
               </p>
               {meta.rehearsalMint && (
-                <p className="mt-1 text-sm text-ochre-deep">Rehearsal record on a test mint, 9 Dec 2026.</p>
+                <p className="mt-1 text-sm text-ochre-deep">Rehearsal record on a test mint.</p>
               )}
             </Link>
           </li>
@@ -194,7 +194,7 @@ export function ReceiptDetail({ initialQuote, initialNow }: { initialQuote: Quot
         </div>
         {meta.rehearsalMint && (
           <p className="mt-3 rounded-xl bg-ochre-wash px-3 py-2 text-sm text-ochre-deep">
-            This is a rehearsal record from 9 Dec 2026, run on a throwaway test mint so the full
+            This is a rehearsal record, run on a throwaway test mint so the full
             lifecycle could be proven with real transactions before the demo.
           </p>
         )}
