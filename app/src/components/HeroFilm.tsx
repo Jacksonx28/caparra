@@ -101,7 +101,7 @@ function Opening({ compact = false }: { compact?: boolean }) {
       </p>
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <Link
-          href="#make-link"
+          href="/create"
           className="inline-flex min-h-12 items-center rounded-full bg-pine px-5 text-sm font-semibold text-paper hover:bg-pine-deep"
         >
           Make a payment link
@@ -395,7 +395,7 @@ function LiveHero() {
                 {step === STEPS.length - 1 && (
                   <div className="hero-step-content mt-5 flex flex-wrap gap-3">
                     <Link
-                      href="#make-link"
+                      href="/create"
                       className="inline-flex min-h-11 items-center rounded-full bg-pine px-4 text-sm font-semibold text-paper hover:bg-pine-deep"
                     >
                       Make a payment link

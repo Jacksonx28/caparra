@@ -15,7 +15,7 @@ const WalletMultiButton = dynamic(
 
 const LINKS = [
   { href: "/", label: "How it works" },
-  { href: "/#make-link", label: "Make a link" },
+  { href: "/create", label: "Make a link" },
   { href: "/receipts", label: "Receipts" },
   { href: "/pool", label: "Pool" },
 ];

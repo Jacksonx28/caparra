@@ -18,7 +18,7 @@ export default function SiteFooter() {
         <nav aria-label="Footer" className="text-sm">
           <p className="font-mono text-xs uppercase text-ink-faint">Use it</p>
           <ul className="mt-3 space-y-2">
-            <li><Link href="/#make-link" className="text-ink-soft hover:text-ink">Make a payment link</Link></li>
+            <li><Link href="/create" className="text-ink-soft hover:text-ink">Make a payment link</Link></li>
             <li><Link href="/receipts" className="text-ink-soft hover:text-ink">Public receipts</Link></li>
             <li><Link href="/pool" className="text-ink-soft hover:text-ink">The guarantee pool</Link></li>
           </ul>
