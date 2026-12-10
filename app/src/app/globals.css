@@ -140,6 +140,13 @@ body {
   outline: 3px solid var(--color-pine);
   outline-offset: 2px;
 }
+/* Form fields draw their own rounded focus ring; the square outline on top
+   of it reads as a second, heavier box, especially on iOS tap-focus. */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
 .bg-pine:focus-visible,
 .bg-ink:focus-visible {
   outline-color: var(--color-ochre-deep);

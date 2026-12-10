@@ -143,7 +143,7 @@ export default function QuoteForm() {
                 value={amount ? Number(amount).toLocaleString("en-NG") : ""}
                 onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, "").slice(0, 12))}
                 aria-describedby={`${ids.amount}-help`}
-                className="w-full px-2 py-2.5 text-lg tabular-nums outline-none"
+                className="w-full px-2 py-2.5 text-lg tabular-nums outline-none focus-visible:outline-none"
               />
             </span>
             <p id={`${ids.amount}-help`} className="mt-1 text-sm text-ink-soft">
@@ -189,7 +189,7 @@ export default function QuoteForm() {
               value={bandBps}
               onChange={(e) => setBandBps(Number(e.target.value))}
               aria-describedby={`${ids.band}-help`}
-              className="mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:ring-2 focus:ring-pine/20"
+              className="mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:ring-2 focus:ring-pine/20 focus-visible:outline-none"
             >
               {BANDS.map((b) => (
                 <option key={b} value={b}>
@@ -215,7 +215,7 @@ export default function QuoteForm() {
               value={windowSeconds}
               onChange={(e) => setWindowSeconds(Number(e.target.value))}
               aria-describedby={`${ids.window}-help`}
-              className="mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:ring-2 focus:ring-pine/20"
+              className="mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 py-2.5 focus:border-pine focus:ring-2 focus:ring-pine/20 focus-visible:outline-none"
             >
               {WINDOWS.map((w) => (
                 <option key={w.seconds} value={w.seconds}>
