@@ -1,11 +1,12 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { explorerTx } from "@/lib/constants";
 import { fmtDateTime } from "@/lib/format";
 import type { LedgerEvent, LedgerEventKind } from "@/lib/seed";
 import { cn } from "@/lib/utils";
+import { FilterChips, PAGE_SIZE, Pager } from "./ListControls";
 import Reveal from "./Reveal";
 import { SectionHead } from "./SectionHead";
 
@@ -107,14 +108,56 @@ export function GuaranteeStrip({ events }: { events: LedgerEvent[] }) {
   );
 }
 
+const LEDGER_FILTERS: { id: string; label: string; kinds: LedgerEventKind[] }[] = [
+  { id: "all", label: "All", kinds: [] },
+  { id: "payouts", label: "Payouts", kinds: ["payout"] },
+  { id: "settlements", label: "Settlements", kinds: ["settlement"] },
+  { id: "payments", label: "Payments", kinds: ["payment", "payment_registered"] },
+  { id: "quotes", label: "Quotes", kinds: ["quote_issued", "expiry", "pool_seeded"] },
+  { id: "keeper", label: "Keeper", kinds: ["keeper_snapshot"] },
+];
+
 export function LedgerList({ events, className }: { events: LedgerEvent[]; className?: string }) {
+  const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(0);
+  const options = LEDGER_FILTERS.map((f) => ({
+    id: f.id,
+    label: f.label,
+    count: f.id === "all" ? events.length : events.filter((e) => f.kinds.includes(e.kind)).length,
+  })).filter((f) => f.id === "all" || f.count > 0);
+  const active = LEDGER_FILTERS.find((f) => f.id === filter) ?? LEDGER_FILTERS[0];
+  const filtered = filter === "all" ? events : events.filter((e) => active.kinds.includes(e.kind));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const visible = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
   return (
-    <Reveal>
-      <ul className={cn("divide-y divide-line-soft", className)}>
-        {events.map((e, i) => (
-          <EventRow key={e.id} event={e} index={i} />
-        ))}
-      </ul>
-    </Reveal>
+    <div>
+      <FilterChips
+        label="Filter ledger events"
+        options={options}
+        value={filter}
+        onChange={(id) => {
+          setFilter(id);
+          setPage(0);
+        }}
+      />
+      <Reveal className="mt-2">
+        <ul className={cn("divide-y divide-line-soft", className)}>
+          {visible.map((e, i) => (
+            <EventRow key={e.id} event={e} index={i} />
+          ))}
+        </ul>
+      </Reveal>
+      {filtered.length === 0 && (
+        <p className="py-6 text-center text-ink-soft">Nothing in this part of the ledger yet.</p>
+      )}
+      <Pager
+        label="Ledger pages"
+        page={safePage}
+        pageCount={pageCount}
+        total={filtered.length}
+        onPage={setPage}
+      />
+    </div>
   );
 }

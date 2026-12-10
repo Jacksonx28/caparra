@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { explorerAddress, explorerTx, shortAddr, tokenMeta } from "@/lib/constants";
 import {
@@ -19,6 +19,7 @@ import { computePayout } from "@/lib/maths";
 import { SETTLEMENT_SNAPSHOTS } from "@/lib/seed";
 import type { QuoteJson } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { FilterChips, PAGE_SIZE, Pager } from "./ListControls";
 import Reveal from "./Reveal";
 
 export function StateChip({ quote }: { quote: QuoteJson }) {
@@ -59,9 +60,26 @@ function openLine(q: QuoteJson, now: number | null): string {
   return now === null ? "Waiting for payment." : `Waiting for payment. ${fmtCountdown(q.windowEnd, now)}.`;
 }
 
+/** the filter bucket a quote sits in, matching its chip label */
+function quoteBucket(q: QuoteJson): string {
+  if (q.state === "open") return q.paymentRegistered ? "paid" : "open";
+  return q.state; // settled, closed, held
+}
+
+const RECEIPT_FILTERS: { id: string; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "open", label: "Open" },
+  { id: "paid", label: "Paid" },
+  { id: "settled", label: "Settled" },
+  { id: "closed", label: "Closed" },
+  { id: "held", label: "On hold" },
+];
+
 export function ReceiptsList() {
   const { data, error } = useChain();
   const now = useNow();
+  const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(0);
   if (!data) {
     return (
       <div className="space-y-3" aria-label="Loading receipts">
@@ -76,16 +94,34 @@ export function ReceiptsList() {
     return (
       <div className="rounded-3xl border border-line bg-paper p-6 text-center">
         <p className="text-ink">No quotes onchain yet.</p>
-        <Link href="/" className="mt-2 inline-block text-pine underline-offset-2 hover:underline">
+        <Link href="/create" className="mt-2 inline-block text-pine underline-offset-2 hover:underline">
           Create the first payment link
         </Link>
       </div>
     );
   }
+  const options = RECEIPT_FILTERS.map((f) => ({
+    ...f,
+    count: f.id === "all" ? data.quotes.length : data.quotes.filter((q) => quoteBucket(q) === f.id).length,
+  })).filter((f) => f.id === "all" || f.count > 0);
+  const filtered = filter === "all" ? data.quotes : data.quotes.filter((q) => quoteBucket(q) === filter);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const visible = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
   return (
-    <Reveal>
-    <ul className="space-y-3">
-      {data.quotes.map((q, i) => {
+    <div>
+      <FilterChips
+        label="Filter receipts"
+        options={options}
+        value={filter}
+        onChange={(id) => {
+          setFilter(id);
+          setPage(0);
+        }}
+      />
+      <Reveal className="mt-4">
+      <ul className="space-y-3">
+      {visible.map((q, i) => {
         const meta = tokenMeta(q.mint);
         const settled = q.state === "settled" || q.state === "closed";
         const payout = settled && q.settlementRateScaled > 0
@@ -132,8 +168,21 @@ export function ReceiptsList() {
           </li>
         );
       })}
-    </ul>
-    </Reveal>
+      </ul>
+      </Reveal>
+      {filtered.length === 0 && (
+        <p className="mt-4 rounded-3xl border border-line bg-paper p-6 text-center text-ink-soft">
+          No receipts in this state yet.
+        </p>
+      )}
+      <Pager
+        label="Receipts pages"
+        page={safePage}
+        pageCount={pageCount}
+        total={filtered.length}
+        onPage={setPage}
+      />
+    </div>
   );
 }
 
