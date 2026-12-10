@@ -5,9 +5,10 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import QRCode from "qrcode";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { PublicKey, Transaction } from "@solana/web3.js";
+import { PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import {
   createAssociatedTokenAccountInstruction,
+  createSyncNativeInstruction,
   createTransferInstruction,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
@@ -88,6 +89,24 @@ export default function PayView({ initialQuote, initialNow }: { initialQuote: Qu
       if (!buyerAtaInfo) {
         tx.add(createAssociatedTokenAccountInstruction(buyer, buyerAta, buyer, mint));
       }
+      // SOL quotes settle in wrapped SOL, but buyers hold native SOL. Wrap
+      // whatever shortfall there is inside the same transaction so paying
+      // feels like paying in plain SOL.
+      const isWsol = mint.equals(new PublicKey("So11111111111111111111111111111111111111112"));
+      if (isWsol) {
+        let wrapped = 0;
+        if (buyerAtaInfo) {
+          const bal = await connection.getTokenAccountBalance(buyerAta);
+          wrapped = Number(bal.value.amount);
+        }
+        const shortfall = quote.tokenAmount - wrapped;
+        if (shortfall > 0) {
+          tx.add(
+            SystemProgram.transfer({ fromPubkey: buyer, toPubkey: buyerAta, lamports: shortfall }),
+            createSyncNativeInstruction(buyerAta),
+          );
+        }
+      }
       tx.add(createTransferInstruction(buyerAta, merchantAta, buyer, quote.tokenAmount));
       const signature = await wallet.sendTransaction(tx, connection);
       setPaySig(signature);
@@ -104,7 +123,7 @@ export default function PayView({ initialQuote, initialNow }: { initialQuote: Qu
         }
         await new Promise((r) => setTimeout(r, 1500));
       }
-      if (!confirmed) throw new Error("The payment did not confirm in time. Check the transaction before retrying.");
+      if (!confirmed) throw new Error("The payment did not confirm on devnet in time. Make sure your wallet is switched to devnet mode, check the transaction, then try again.");
       await register(signature);
     } catch (err) {
       if (paySig && phase !== "done") {
