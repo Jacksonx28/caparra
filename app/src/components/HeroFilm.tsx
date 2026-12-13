@@ -94,7 +94,7 @@ function Opening({ compact = false }: { compact?: boolean }) {
         The naira price you quote is the naira price you keep.
       </h1>
       <span className="floor-rule mt-5" aria-hidden />
-      <p className={cn("mt-5 max-w-md text-pretty text-ink-soft", compact ? "text-base" : "text-lg")}>
+      <p className={cn("mt-5 max-w-md text-pretty font-medium text-ink/85 [text-shadow:0_1px_10px_var(--color-cream),0_0_22px_var(--color-cream),0_0_40px_var(--color-cream)]", compact ? "text-base" : "text-lg")}>
         Your buyer pays in SOL or USDC and the money lands in your wallet at once. If the naira rate
         then drops by more than the margin you chose, the guarantee pool sends you the difference,
         automatically.
