@@ -21,6 +21,7 @@ import type { QuoteJson } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { FilterChips, PAGE_SIZE, Pager } from "./ListControls";
 import Reveal from "./Reveal";
+import ShareReceipt from "./ShareReceipt";
 
 export function StateChip({ quote }: { quote: QuoteJson }) {
   const label = quote.paymentRegistered && quote.state === "open"
@@ -251,6 +252,7 @@ export function ReceiptDetail({ initialQuote, initialNow }: { initialQuote: Quot
           <h2 className="font-mono text-xs uppercase text-pine">In short</h2>
           <p className="mt-1 text-pretty text-ink sm:text-lg">{inShort}</p>
         </div>
+        <ShareReceipt quote={q} inShort={inShort} />
         <p className="mt-3 text-sm text-pretty text-ink-soft">
           The merchant was paid in full at checkout. This receipt is the public record of the
           guarantee that stood behind the price: both rate snapshots, the maths done in the open,

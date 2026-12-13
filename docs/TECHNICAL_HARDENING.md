@@ -1,6 +1,6 @@
 # Caparra technical hardening and release report
 
-Prepared 13 December 2026. Reviewed baseline: `cca2402dab8fe897bec89f623d03406496bdda01`. Work branch: `fix/pre-submission-hardening`.
+Prepared 13 December 2026. Reviewed baseline: `cca2402dab8fe897bec89f623d03406496bdda01`. Work branch: `fix/pre-submission-hardening`. Concurrent main updates through `ef79fc8563436f01cdf4a1c79bd93dfe46f009d7` were subsequently integrated; the new branded shareable receipt feature is preserved, with its three token-value fields using the corrected mint scale.
 
 ## Outcome and scope
 
