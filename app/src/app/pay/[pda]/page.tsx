@@ -4,21 +4,11 @@ import PayView from "@/components/PayView";
 import { tokenMeta } from "@/lib/constants";
 import { fmtNgn, fmtToken } from "@/lib/format";
 import Link from "next/link";
-import { fetchChain, fetchQuote } from "@/lib/server/chain";
+import { fetchQuote } from "@/lib/server/chain";
 
 export const dynamic = "force-dynamic";
 
-async function getQuote(pda: string) {
-  const chain = await fetchChain();
-  return chain.quotes.find((q) => q.pubkey === pda);
-}
 
-/** the quote and the time it was read, so the first paint tells the window's state right */
-async function getQuoteNow(pda: string) {
-  const chain = await fetchChain();
-  const quote = chain.quotes.find((q) => q.pubkey === pda);
-  return quote ? { quote, now: chain.fetchedAt } : undefined;
-}
 
 export async function generateMetadata({
   params,
@@ -26,7 +16,8 @@ export async function generateMetadata({
   params: Promise<{ pda: string }>;
 }): Promise<Metadata> {
   const { pda } = await params;
-  const quote = await getQuote(pda).catch(() => undefined);
+  const foundMeta = await fetchQuote(pda);
+  const quote = typeof foundMeta === "object" ? foundMeta.quote : undefined;
   if (!quote) return { title: "Pay" };
   const meta = tokenMeta(quote.mint);
   const title = `Pay ${fmtNgn(quote.notionalNgn, quote.displayScale)}`;

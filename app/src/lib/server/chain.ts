@@ -25,7 +25,62 @@ function stateName(state: Record<string, unknown>): QuoteStateName {
   return key.toLowerCase() as QuoteStateName;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapQuote(pubkey: PublicKey, a: any): QuoteJson {
+  const paymentTxBytes = a.paymentTx as number[];
+  const registered = Boolean(a.paymentRegistered);
+  return {
+    pubkey: pubkey.toBase58(),
+    merchant: (a.merchant as PublicKey).toBase58(),
+    buyer: (a.buyer as PublicKey).toBase58(),
+    mint: (a.mint as PublicKey).toBase58(),
+    pool: (a.pool as PublicKey).toBase58(),
+    quoteId: (a.quoteId as anchor.BN).toString(),
+    notionalNgn: Number(a.notionalNgn),
+    tokenAmount: Number(a.tokenAmount),
+    quoteRateScaled: Number(a.quoteRateScaled),
+    bandBps: Number(a.bandBps),
+    premiumBps: Number(a.premiumBps),
+    premiumAmount: Number(a.premiumAmount),
+    windowEnd: Number(a.windowEnd),
+    paymentRegistered: registered,
+    paymentTx: registered ? bs58.encode(Uint8Array.from(paymentTxBytes)) : null,
+    quoteSnapshotHash: bytesToHex(a.quoteSnapshotHash as number[]),
+    settlementRateScaled: Number(a.settlementRateScaled),
+    settlementSnapshotHash: bytesToHex(a.settlementSnapshotHash as number[]),
+    state: stateName(a.state as Record<string, unknown>),
+    displayScale:
+      QUOTE_SCALE_OVERRIDES[pubkey.toBase58()] ??
+      tokenMeta((a.mint as PublicKey).toBase58()).displayScale,
+  };
+}
+
+// The public devnet RPC throttles full program scans, and every page used to
+// run one per view. A short shared snapshot keeps reads rare, and a failed
+// refresh serves the last good snapshot instead of an error page.
+let snapshot: { data: ChainJson; at: number } | null = null;
+let inflight: Promise<ChainJson> | null = null;
+const SNAPSHOT_TTL_MS = 20_000;
+
 export async function fetchChain(): Promise<ChainJson> {
+  if (snapshot && Date.now() - snapshot.at < SNAPSHOT_TTL_MS) return snapshot.data;
+  if (inflight) return inflight;
+  inflight = readChain()
+    .then((data) => {
+      snapshot = { data, at: Date.now() };
+      return data;
+    })
+    .catch((err) => {
+      if (snapshot) return snapshot.data;
+      throw err;
+    })
+    .finally(() => {
+      inflight = null;
+    });
+  return inflight;
+}
+
+async function readChain(): Promise<ChainJson> {
   const program = getProgram();
   const conn = getConnection();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,38 +115,7 @@ export async function fetchChain(): Promise<ChainJson> {
     }),
   );
 
-  const quotes: QuoteJson[] = quoteAll.map(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (q: any): QuoteJson => {
-      const a = q.account;
-      const paymentTxBytes = a.paymentTx as number[];
-      const registered = Boolean(a.paymentRegistered);
-      return {
-        pubkey: q.publicKey.toBase58(),
-        merchant: (a.merchant as PublicKey).toBase58(),
-        buyer: (a.buyer as PublicKey).toBase58(),
-        mint: (a.mint as PublicKey).toBase58(),
-        pool: (a.pool as PublicKey).toBase58(),
-        quoteId: (a.quoteId as anchor.BN).toString(),
-        notionalNgn: Number(a.notionalNgn),
-        tokenAmount: Number(a.tokenAmount),
-        quoteRateScaled: Number(a.quoteRateScaled),
-        bandBps: Number(a.bandBps),
-        premiumBps: Number(a.premiumBps),
-        premiumAmount: Number(a.premiumAmount),
-        windowEnd: Number(a.windowEnd),
-        paymentRegistered: registered,
-        paymentTx: registered ? bs58.encode(Uint8Array.from(paymentTxBytes)) : null,
-        quoteSnapshotHash: bytesToHex(a.quoteSnapshotHash as number[]),
-        settlementRateScaled: Number(a.settlementRateScaled),
-        settlementSnapshotHash: bytesToHex(a.settlementSnapshotHash as number[]),
-        state: stateName(a.state as Record<string, unknown>),
-        displayScale:
-          QUOTE_SCALE_OVERRIDES[q.publicKey.toBase58()] ??
-          tokenMeta((a.mint as PublicKey).toBase58()).displayScale,
-      };
-    },
-  );
+  const quotes: QuoteJson[] = quoteAll.map((q: any) => mapQuote(q.publicKey, q.account));
 
   // newest first by issue time (quoteId is the issue timestamp), so a fresh
   // short-window quote leads the receipts instead of sinking below older
@@ -107,15 +131,29 @@ export async function fetchChain(): Promise<ChainJson> {
  */
 export async function fetchQuote(
   pda: string,
-): Promise<{ quote: ChainJson["quotes"][number]; now: number } | "missing" | "unavailable"> {
+): Promise<{ quote: QuoteJson; now: number } | "missing" | "unavailable"> {
+  let key: PublicKey;
+  try {
+    key = new PublicKey(pda);
+  } catch {
+    return "missing";
+  }
+  const program = getProgram();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const accounts = program.account as any;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const chain = await fetchChain();
-      const quote = chain.quotes.find((q) => q.pubkey === pda);
-      return quote ? { quote, now: chain.fetchedAt } : "missing";
+      const account = await accounts.quoteRecord.fetchNullable(key);
+      if (!account) return "missing";
+      return { quote: mapQuote(key, account), now: Math.floor(Date.now() / 1000) };
     } catch {
       if (attempt < 2) await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
     }
+  }
+  // last resort: the shared snapshot, if one exists
+  if (snapshot) {
+    const quote = snapshot.data.quotes.find((q) => q.pubkey === pda);
+    if (quote) return { quote, now: snapshot.data.fetchedAt };
   }
   return "unavailable";
 }
