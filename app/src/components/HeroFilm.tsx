@@ -83,7 +83,7 @@ function captureMode() {
 
 function Opening({ compact = false }: { compact?: boolean }) {
   return (
-    <div>
+    <div className="[text-shadow:0_1px_14px_var(--color-cream),0_0_30px_var(--color-cream)]">
       <p className="font-mono text-xs uppercase text-pine">Naira checkout on Solana</p>
       <h1
         className={cn(
