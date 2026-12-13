@@ -28,4 +28,6 @@ pub enum CaparraError {
     MathOverflow,
     #[msg("Quote is not open (only an open, unpaid quote can expire)")]
     QuoteNotOpen,
+    #[msg("The quote window has closed; new payments cannot be registered")]
+    WindowClosed,
 }

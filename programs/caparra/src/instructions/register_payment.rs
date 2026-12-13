@@ -3,22 +3,27 @@ use anchor_lang::prelude::*;
 use crate::{
     constants::*,
     error::CaparraError,
-    state::{QuoteRecord, QuoteState},
+    state::{Pool, QuoteRecord, QuoteState},
 };
 
 #[derive(Accounts)]
 pub struct RegisterPayment<'info> {
-    /// Anyone may register an observed payment; in practice this is the
-    /// buyer's checkout flow or the keeper, which watches for the buyer's
-    /// transfer and registers it so the merchant never files anything
-    /// (KEEPER.md). The registrar only attests that the transfer happened;
-    /// the binding checks in the handler are what the program enforces.
+    /// The pool's trusted payment verifier. It must verify the successful
+    /// transfer and its unique quote reference offchain before signing.
     pub registrar: Signer<'info>,
+
+    #[account(
+        seeds = [POOL_SEED, pool.mint.as_ref()],
+        bump = pool.bump
+    )]
+    pub pool: Account<'info, Pool>,
 
     #[account(
         mut,
         seeds = [QUOTE_SEED, quote.merchant.as_ref(), quote.quote_id.to_le_bytes().as_ref()],
-        bump = quote.bump
+        bump = quote.bump,
+        constraint = quote.pool == pool.key() @ CaparraError::PaymentMismatch,
+        constraint = quote.mint == pool.mint @ CaparraError::PaymentMismatch
     )]
     pub quote: Account<'info, QuoteRecord>,
 }
@@ -28,16 +33,22 @@ pub struct RegisterPayment<'info> {
 /// The payment itself is a plain buyer-to-merchant token transfer in the
 /// quote's mint (Solana Pay, outside this program). Registration records who
 /// paid, how much, and the payment transaction reference, and moves the
-/// quote to Paid. The program enforces the binding: the quote must still be
-/// Open and the paid amount must equal the quote's token_amount exactly, so
-/// a payment observed for the wrong amount or the wrong quote can never be
-/// registered against it.
+/// quote to Paid. The program authenticates the verifier, enforces the open
+/// payment window and exact amount, and prevents a second registration.
+/// Transaction authenticity and cross-quote reference binding are trusted
+/// verifier responsibilities; a signature alone is not an onchain proof.
 pub fn handle_register_payment(
     ctx: Context<RegisterPayment>,
     buyer: Pubkey,
     amount_paid: u64,
     payment_tx: [u8; 64],
 ) -> Result<()> {
+    require_keys_eq!(
+        ctx.accounts.registrar.key(),
+        ctx.accounts.pool.keeper,
+        CaparraError::WrongKeeper
+    );
+
     let quote = &mut ctx.accounts.quote;
 
     match quote.state {
@@ -53,10 +64,16 @@ pub fn handle_register_payment(
     }
 
     require!(
+        Clock::get()?.unix_timestamp < quote.window_end,
+        CaparraError::WindowClosed
+    );
+    require!(!quote.payment_registered, CaparraError::PaymentMismatch);
+    require!(
         amount_paid == quote.token_amount,
         CaparraError::PaymentMismatch
     );
     require!(buyer != Pubkey::default(), CaparraError::PaymentMismatch);
+    require!(payment_tx != [0u8; 64], CaparraError::PaymentMismatch);
 
     quote.buyer = buyer;
     quote.payment_tx = payment_tx;

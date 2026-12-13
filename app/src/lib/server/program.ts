@@ -11,14 +11,19 @@ import {
   Transaction,
   type TransactionSignature,
 } from "@solana/web3.js";
-import bs58 from "bs58";
 import fs from "node:fs";
 import path from "node:path";
 import { PROGRAM_ID, RPC_URL } from "../constants";
+import { sendAndConfirmHttp } from "./transaction-send";
 import bundledIdl from "./caparra-idl.json";
 
 export function getConnection(): Connection {
-  return new Connection(process.env.SOLANA_RPC_URL ?? RPC_URL, "confirmed");
+  return new Connection(process.env.SOLANA_RPC_URL ?? RPC_URL, {
+    commitment: "confirmed",
+    fetch: (input, init) => fetch(input, {
+      ...init, signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
+    }),
+  });
 }
 
 export function loadIdl(): anchor.Idl {
@@ -68,6 +73,21 @@ export function loadServiceKeypair(): Keypair {
   return Keypair.fromSecretKey(Uint8Array.from(secret));
 }
 
+/** Keep the existing merchant wallet; supply the pool's attestor separately. */
+export function loadVerifierKeypair(): Keypair {
+  if (process.env.CAPARRA_KEEPER_KEYPAIR) {
+    return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(process.env.CAPARRA_KEEPER_KEYPAIR) as number[]));
+  }
+  if (process.env.CAPARRA_KEEPER_KEYPAIR_PATH) {
+    return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(
+      /*turbopackIgnore: true*/ process.env.CAPARRA_KEEPER_KEYPAIR_PATH, "utf8",
+    )) as number[]));
+  }
+  // Existing single-wallet dev setups need no additional secret. Every
+  // write still checks that this key matches the pool's configured keeper.
+  return loadServiceKeypair();
+}
+
 /** Minimal wallet for AnchorProvider, avoiding the anchor.Wallet export (absent from the ESM build). */
 class PayerWallet {
   constructor(readonly payer: Keypair) {}
@@ -92,7 +112,7 @@ export function getProgram(signer?: Keypair): anchor.Program {
     wallet as unknown as anchor.Wallet,
     { commitment: "confirmed" },
   );
-  return new anchor.Program(loadIdl(), provider);
+  return new anchor.Program({ ...loadIdl(), address: getProgramId().toBase58() }, provider);
 }
 
 export function getProgramId(): PublicKey {
@@ -105,38 +125,5 @@ export async function sendAndConfirm(
   tx: Transaction,
   signers: Keypair[],
 ): Promise<TransactionSignature> {
-  let lastError: unknown = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const { blockhash } = await conn.getLatestBlockhash("confirmed");
-    tx.recentBlockhash = blockhash;
-    tx.feePayer = signers[0].publicKey;
-    tx.sign(...signers);
-    const raw = tx.serialize();
-    const sig = bs58.encode(
-      // The first signature is the transaction id.
-      (tx.signatures[0].signature as Buffer) ?? Buffer.alloc(64),
-    );
-    await conn.sendRawTransaction(raw, { skipPreflight: false });
-    const deadline = Date.now() + 45_000;
-    while (Date.now() < deadline) {
-      const { value } = await conn.getSignatureStatuses([sig]);
-      const status = value[0];
-      if (status) {
-        if (status.err) {
-          throw new Error(
-            `Transaction ${sig} failed onchain: ${JSON.stringify(status.err)}`,
-          );
-        }
-        if (
-          status.confirmationStatus === "confirmed" ||
-          status.confirmationStatus === "finalized"
-        ) {
-          return sig;
-        }
-      }
-      await new Promise((r) => setTimeout(r, 1500));
-    }
-    lastError = new Error(`Transaction ${sig} did not confirm in time`);
-  }
-  throw lastError instanceof Error ? lastError : new Error("Send failed");
+  return sendAndConfirmHttp(conn, tx, signers, { timeoutMs: 45_000, pollMs: 1500 });
 }

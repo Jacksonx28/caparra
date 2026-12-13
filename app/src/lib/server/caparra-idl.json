@@ -111,7 +111,10 @@
                 "path": "pool"
               }
             ]
-          }
+          },
+          "relations": [
+            "pool"
+          ]
         },
         {
           "name": "merchant_token_account",
@@ -310,8 +313,8 @@
     {
       "name": "issue_quote",
       "docs": [
-        "Issue a guaranteed quote: computes the token amount from the quote",
-        "rate, charges the premium into the vault, and enforces the",
+        "Issue a keeper-approved guaranteed quote: computes the token amount",
+        "from the quote rate, charges the premium into the vault, and enforces the",
         "underwriting gate against the pool's open worst-case exposure."
       ],
       "discriminator": [
@@ -325,6 +328,14 @@
         24
       ],
       "accounts": [
+        {
+          "name": "keeper",
+          "docs": [
+            "The pool's trusted rate attestor must approve every quote. A merchant",
+            "cannot choose an arbitrary reference rate against the pool's funds."
+          ],
+          "signer": true
+        },
         {
           "name": "merchant",
           "writable": true,
@@ -408,7 +419,10 @@
                 "path": "pool"
               }
             ]
-          }
+          },
+          "relations": [
+            "pool"
+          ]
         },
         {
           "name": "token_program",
@@ -460,7 +474,8 @@
       "docs": [
         "Bind a buyer payment to an open quote: records the buyer, the amount",
         "paid and the payment transaction reference, and moves the quote to",
-        "Paid. The amount must equal the quote's token amount exactly."
+        "Paid. The pool keeper must attest the payment before the window ends,",
+        "and the amount must equal the quote's token amount exactly."
       ],
       "discriminator": [
         217,
@@ -476,13 +491,31 @@
         {
           "name": "registrar",
           "docs": [
-            "Anyone may register an observed payment; in practice this is the",
-            "buyer's checkout flow or the keeper, which watches for the buyer's",
-            "transfer and registers it so the merchant never files anything",
-            "(KEEPER.md). The registrar only attests that the transfer happened;",
-            "the binding checks in the handler are what the program enforces."
+            "The pool's trusted payment verifier. It must verify the successful",
+            "transfer and its unique quote reference offchain before signing."
           ],
           "signer": true
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.mint",
+                "account": "Pool"
+              }
+            ]
+          }
         },
         {
           "name": "quote",
@@ -627,6 +660,11 @@
       "code": 6012,
       "name": "QuoteNotOpen",
       "msg": "Quote is not open (only an open, unpaid quote can expire)"
+    },
+    {
+      "code": 6013,
+      "name": "WindowClosed",
+      "msg": "The quote window has closed; new payments cannot be registered"
     }
   ],
   "types": [
@@ -648,7 +686,8 @@
           {
             "name": "keeper",
             "docs": [
-              "The keeper wallet; only it may call auto_payout."
+              "Trusted quote/payment/rate attestor. Required for quote issuance,",
+              "payment registration and settlement."
             ],
             "type": "pubkey"
           },
@@ -727,14 +766,14 @@
           {
             "name": "notional_ngn",
             "docs": [
-              "The NGN amount the merchant priced at."
+              "The NGN amount the merchant priced at, scaled by 1,000,000."
             ],
             "type": "u64"
           },
           {
             "name": "token_amount",
             "docs": [
-              "What the buyer pays: notional_ngn / quote_rate, in token units."
+              "What the buyer pays, in this mint's base units (10^mint.decimals)."
             ],
             "type": "u64"
           },

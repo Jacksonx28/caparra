@@ -5,14 +5,10 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import QRCode from "qrcode";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
-import {
-  createAssociatedTokenAccountInstruction,
-  createSyncNativeInstruction,
-  createTransferInstruction,
-  getAssociatedTokenAddressSync,
-} from "@solana/spl-token";
-import { UNIT, explorerTx, shortAddr, tokenMeta } from "@/lib/constants";
+import { SendTransactionError, Transaction } from "@solana/web3.js";
+import bs58 from "bs58";
+import { explorerTx, shortAddr, tokenMeta } from "@/lib/constants";
+import { tokenDecimalAmount } from "@/lib/token-units";
 import { fmtCountdown, fmtDateTime, fmtNgn, fmtRate, fmtToken, rateFromScaled } from "@/lib/format";
 import { useChain, useNow } from "@/lib/hooks";
 import type { QuoteJson } from "@/lib/types";
@@ -37,8 +33,8 @@ export default function PayView({ initialQuote, initialNow }: { initialQuote: Qu
   const [qr, setQr] = useState<string | null>(null);
 
   const solanaPayUrl = useMemo(() => {
-    const amount = (quote.tokenAmount / UNIT).toFixed(6);
-    return `solana:${quote.merchant}?amount=${amount}&spl-token=${quote.mint}&label=Caparra&message=${encodeURIComponent(`Caparra payment, quote ${quote.pubkey.slice(0, 8)}`)}`;
+    const amount = tokenDecimalAmount(quote.tokenAmount, tokenMeta(quote.mint).decimals);
+    return `solana:${quote.merchant}?amount=${amount}&spl-token=${quote.mint}&reference=${quote.pubkey}&label=Caparra&message=${encodeURIComponent(`Caparra payment, quote ${quote.pubkey.slice(0, 8)}`)}`;
   }, [quote]);
 
   useEffect(() => {
@@ -52,6 +48,38 @@ export default function PayView({ initialQuote, initialNow }: { initialQuote: Qu
   const windowPassed = now !== null && quote.windowEnd <= now;
   const isOpen = quote.state === "open" && !quote.paymentRegistered && !windowPassed;
 
+  // QR/Blink payments happen outside this wallet component. Discover them by
+  // their unique quote reference; the server validates the actual transfer.
+  useEffect(() => {
+    if (!isOpen || phase !== "idle") return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function observePayment() {
+      try {
+        const res = await fetch("/api/register-payment", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ quotePda: quote.pubkey }),
+        });
+        const result = await res.json();
+        if (!stopped && res.status === 200 && !result.pending) {
+          setPaySig(result.paymentSignature ?? result.signature);
+          try { sessionStorage.setItem(`caparra:payment:${quote.pubkey}`, result.paymentSignature ?? result.signature); } catch { /* Storage may be unavailable. */ }
+          setPhase("done");
+          setMessage("Paid and registered. The keeper will settle this quote when the window closes.");
+          return;
+        }
+      } catch { /* A later poll or the keeper can recover a transient RPC failure. */ }
+      if (!stopped) timer = setTimeout(observePayment, 10_000);
+    }
+    timer = setTimeout(observePayment, 2_000);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [isOpen, phase, quote.pubkey]);
+
+  function rememberPayment(signature: string) {
+    try { sessionStorage.setItem(`caparra:payment:${quote.pubkey}`, signature); } catch { /* Storage may be unavailable. */ }
+    setPaySig(signature);
+  }
+
   async function register(signature: string) {
     setPhase("registering");
     setMessage("Payment landed. Recording it against the quote…");
@@ -60,73 +88,95 @@ export default function PayView({ initialQuote, initialNow }: { initialQuote: Qu
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         quotePda: quote.pubkey,
-        buyer: wallet.publicKey?.toBase58(),
         amount: quote.tokenAmount,
         signature,
       }),
     });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error ?? "Registration failed");
+    if (!res.ok || json.pending) throw new Error(json.error ?? "Payment confirmation is pending. Retry recording the same payment.");
     setPhase("done");
     setMessage("Paid and registered. The keeper will settle this quote when the window closes.");
   }
 
   async function pay() {
+    let pending = paySig;
+    try { pending ??= sessionStorage.getItem(`caparra:payment:${quote.pubkey}`); } catch { /* Storage may be unavailable. */ }
+    if (pending) {
+      rememberPayment(pending);
+      await register(pending).catch((err) => {
+        setPhase("registerError");
+        setMessage(err instanceof Error ? err.message : "Registration failed");
+      });
+      return;
+    }
     if (!wallet.publicKey || !wallet.sendTransaction) {
       setMessage("Connect a wallet first.");
       return;
     }
     setPhase("paying");
     setMessage(null);
+    let submittedSignature: string | null = null;
     try {
-      const buyer = wallet.publicKey;
-      const mint = new PublicKey(quote.mint);
-      const merchant = new PublicKey(quote.merchant);
-      const buyerAta = getAssociatedTokenAddressSync(mint, buyer);
-      const merchantAta = getAssociatedTokenAddressSync(mint, merchant);
-      const tx = new Transaction();
-      const buyerAtaInfo = await connection.getAccountInfo(buyerAta);
-      if (!buyerAtaInfo) {
-        tx.add(createAssociatedTokenAccountInstruction(buyer, buyerAta, buyer, mint));
-      }
-      // SOL quotes settle in wrapped SOL, but buyers hold native SOL. Wrap
-      // whatever shortfall there is inside the same transaction so paying
-      // feels like paying in plain SOL.
-      const isWsol = mint.equals(new PublicKey("So11111111111111111111111111111111111111112"));
-      if (isWsol) {
-        let wrapped = 0;
-        if (buyerAtaInfo) {
-          const bal = await connection.getTokenAccountBalance(buyerAta);
-          wrapped = Number(bal.value.amount);
+      // The same server builder used by Blinks reads the quote freshly,
+      // rejects a closed/paid window and handles SOL wrapping and reference.
+      const response = await fetch(`/api/actions/pay/${quote.pubkey}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account: wallet.publicKey.toBase58() }),
+      });
+      const built = await response.json();
+      if (!response.ok) throw new Error(built.message ?? "Could not prepare this payment.");
+      const tx = Transaction.from(Uint8Array.from(atob(built.transaction), (c) => c.charCodeAt(0)));
+      let signature: string;
+      if (wallet.signTransaction) {
+        // Persist the signature before broadcasting, so a lost send response
+        // cannot turn a successful payment into a second payment on retry.
+        const signed = await wallet.signTransaction(tx);
+        if (!signed.signature) throw new Error("The wallet did not sign this payment.");
+        signature = bs58.encode(signed.signature);
+        submittedSignature = signature;
+        rememberPayment(signature);
+        try {
+          await connection.sendRawTransaction(signed.serialize(), { skipPreflight: false, preflightCommitment: "confirmed" });
+        } catch (error) {
+          // A definite first-send simulation rejection was never broadcast.
+          // Keep the signature for transport failures and AlreadyProcessed,
+          // both of which require reconciliation instead of another payment.
+          if (error instanceof SendTransactionError &&
+            error.transactionError.message.startsWith("Transaction simulation failed:") &&
+            !/already.*processed/i.test(error.transactionError.message)) {
+            submittedSignature = null;
+            setPaySig(null);
+            try { sessionStorage.removeItem(`caparra:payment:${quote.pubkey}`); } catch { /* Storage may be unavailable. */ }
+          }
+          throw error;
         }
-        const shortfall = quote.tokenAmount - wrapped;
-        if (shortfall > 0) {
-          tx.add(
-            SystemProgram.transfer({ fromPubkey: buyer, toPubkey: buyerAta, lamports: shortfall }),
-            createSyncNativeInstruction(buyerAta),
-          );
-        }
+      } else {
+        signature = await wallet.sendTransaction(tx, connection);
+        submittedSignature = signature;
+        rememberPayment(signature);
       }
-      tx.add(createTransferInstruction(buyerAta, merchantAta, buyer, quote.tokenAmount));
-      const signature = await wallet.sendTransaction(tx, connection);
-      setPaySig(signature);
       // Confirm by polling, which works with or without a websocket.
       const deadline = Date.now() + 60_000;
       let confirmed = false;
       while (Date.now() < deadline) {
         const { value } = await connection.getSignatureStatuses([signature]);
         const status = value[0];
-        if (status?.err) throw new Error("The payment transaction failed onchain.");
+        if (status?.err) {
+          submittedSignature = null;
+          setPaySig(null);
+          try { sessionStorage.removeItem(`caparra:payment:${quote.pubkey}`); } catch { /* Storage may be unavailable. */ }
+          throw new Error("The payment transaction failed onchain. No payment was made; you can try again.");
+        }
         if (status && (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized")) {
           confirmed = true;
           break;
         }
         await new Promise((r) => setTimeout(r, 1500));
       }
-      if (!confirmed) throw new Error("The payment did not confirm on devnet in time. Make sure your wallet is switched to devnet mode, check the transaction, then try again.");
+      if (!confirmed) throw new Error("Payment confirmation is still pending. Check the transaction and retry recording this payment; do not send a second payment.");
       await register(signature);
     } catch (err) {
-      if (paySig && phase !== "done") {
+      if (submittedSignature) {
         setPhase("registerError");
       } else {
         setPhase("payError");
@@ -144,7 +194,7 @@ export default function PayView({ initialQuote, initialNow }: { initialQuote: Qu
       <p className="mt-2 text-lg text-ink">
         You pay{" "}
         <strong className="tabular-nums">
-          {fmtToken(quote.tokenAmount, meta.symbol, quote.displayScale)}
+          {fmtToken(quote.tokenAmount, meta.symbol, meta.tokenScale)}
         </strong>
         , straight to the merchant.
       </p>
@@ -200,7 +250,7 @@ export default function PayView({ initialQuote, initialNow }: { initialQuote: Qu
                 . You can also connect a wallet below.
               </li>
               <li>
-                Check the amount, {fmtToken(quote.tokenAmount, meta.symbol, quote.displayScale)}, and
+                Check the amount, {fmtToken(quote.tokenAmount, meta.symbol, meta.tokenScale)}, and
                 approve. The merchant is paid at once.
               </li>
             </ol>
@@ -214,20 +264,20 @@ export default function PayView({ initialQuote, initialNow }: { initialQuote: Qu
               <button
                 type="button"
                 onClick={pay}
-                disabled={phase === "paying" || phase === "registering"}
+                disabled={phase === "paying" || phase === "registering" || Boolean(paySig)}
                 className="min-h-12 rounded-full bg-pine px-5 py-3 font-semibold text-paper hover:bg-pine-deep disabled:opacity-50"
               >
                 {phase === "paying"
                   ? "Paying…"
                   : phase === "registering"
                     ? "Recording the payment…"
-                    : `Pay ${fmtToken(quote.tokenAmount, meta.symbol, quote.displayScale)}`}
+                    : `Pay ${fmtToken(quote.tokenAmount, meta.symbol, meta.tokenScale)}`}
               </button>
             )}
             {phase === "registerError" && paySig && (
               <button
                 type="button"
-                onClick={() => register(paySig).catch((err) => setMessage(err instanceof Error ? err.message : "Registration failed"))}
+                onClick={() => register(paySig).catch((err) => { setPhase("registerError"); setMessage(err instanceof Error ? err.message : "Registration failed"); })}
                 className="min-h-11 rounded-full border border-line px-5 py-2.5 text-sm font-medium text-ink"
               >
                 Retry recording the payment

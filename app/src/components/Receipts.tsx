@@ -142,7 +142,7 @@ export function ReceiptsList() {
                   <p className="text-lg font-semibold tabular-nums text-ink">
                     {fmtNgn(q.notionalNgn, q.displayScale)}
                     <span className="ml-2 text-sm font-normal text-ink-faint">
-                      {fmtToken(q.tokenAmount, meta.symbol, q.displayScale)}
+                      {fmtToken(q.tokenAmount, meta.symbol, meta.tokenScale)}
                     </span>
                   </p>
                   <p className="mt-0.5 text-sm text-ink-faint">
@@ -154,7 +154,7 @@ export function ReceiptsList() {
               </div>
               <p className="mt-2 text-sm text-ink-soft">
                 {q.state === "settled" && payout > 0
-                  ? `The pool paid a top-up of ${fmtToken(payout, meta.symbol, q.displayScale)}.`
+                  ? `The pool paid a top-up of ${fmtToken(payout, meta.symbol, meta.tokenScale)}.`
                   : q.state === "settled" || q.state === "closed"
                     ? q.paymentRegistered
                       ? "Settled with no top-up owed."
@@ -213,7 +213,7 @@ export function ReceiptDetail({ initialQuote, initialNow }: { initialQuote: Quot
     q.state === "held"
       ? "The keeper's two rate reads disagreed, so the top-up is on hold until they agree. Nothing is paid on a contested rate."
       : maths && maths.payout > 0
-        ? `The rate fell ${slip!.toFixed(1)}% before the window closed, past the ${fmtBps(q.bandBps)} band. The pool sent the merchant ${fmtToken(maths.payout, meta.symbol, q.displayScale)} automatically, so the sale kept its protected naira value.`
+        ? `The rate fell ${slip!.toFixed(1)}% before the window closed, past the ${fmtBps(q.bandBps)} band. The pool sent the merchant ${fmtToken(maths.payout, meta.symbol, meta.tokenScale)} automatically, so the sale kept its protected naira value.`
         : maths
           ? `The rate ${slip! > 0 ? `fell only ${slip!.toFixed(1)}%` : "held or rose"} before the window closed, inside the ${fmtBps(q.bandBps)} band, so no top-up was needed.`
           : q.paymentRegistered
@@ -265,10 +265,10 @@ export function ReceiptDetail({ initialQuote, initialNow }: { initialQuote: Quot
           </h2>
           <dl className="mt-2 divide-y divide-line-soft">
             <Row label="Quoted rate">{fmtRate(quoteRate)} per {meta.symbol}</Row>
-            <Row label="Amount paid">{fmtToken(q.tokenAmount, meta.symbol, q.displayScale)}</Row>
+            <Row label="Amount paid">{fmtToken(q.tokenAmount, meta.symbol, meta.tokenScale)}</Row>
             <Row label="Band">{(q.bandBps / 100).toFixed(2)}%</Row>
             <Row label="Floor rate">{fmtRate(quoteRate * (1 - q.bandBps / 10000))}</Row>
-            <Row label="Premium into the pool">{fmtToken(q.premiumAmount, meta.symbol, q.displayScale)} ({(q.premiumBps / 100).toFixed(2)}%)</Row>
+            <Row label="Premium into the pool">{fmtToken(q.premiumAmount, meta.symbol, meta.tokenScale)} ({(q.premiumBps / 100).toFixed(2)}%)</Row>
             <Row label="Snapshot hash">
               <span className="break-all font-mono text-xs">{q.quoteSnapshotHash.slice(0, 16)}…</span>
             </Row>
@@ -334,7 +334,7 @@ export function ReceiptDetail({ initialQuote, initialNow }: { initialQuote: Quot
             </Row>
             <Row label="Top-up paid by the pool">
               <span className={maths.payout > 0 ? "text-pine" : undefined}>
-                {fmtToken(maths.payout, meta.symbol, q.displayScale)}
+                {fmtToken(maths.payout, meta.symbol, meta.tokenScale)}
               </span>
             </Row>
           </dl>

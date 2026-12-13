@@ -17,7 +17,8 @@ pub struct AutoPayout<'info> {
         mut,
         seeds = [POOL_SEED, pool.mint.as_ref()],
         bump = pool.bump,
-        has_one = mint
+        has_one = mint,
+        has_one = vault
     )]
     pub pool: Account<'info, Pool>,
 
@@ -27,14 +28,17 @@ pub struct AutoPayout<'info> {
         mut,
         seeds = [QUOTE_SEED, quote.merchant.as_ref(), quote.quote_id.to_le_bytes().as_ref()],
         bump = quote.bump,
-        constraint = quote.pool == pool.key() @ CaparraError::PaymentMismatch
+        constraint = quote.pool == pool.key() @ CaparraError::PaymentMismatch,
+        constraint = quote.mint == pool.mint @ CaparraError::PaymentMismatch
     )]
     pub quote: Account<'info, QuoteRecord>,
 
     #[account(
         mut,
         seeds = [VAULT_SEED, pool.key().as_ref()],
-        bump = pool.vault_bump
+        bump = pool.vault_bump,
+        token::mint = mint,
+        token::authority = pool
     )]
     pub vault: Account<'info, TokenAccount>,
 
@@ -87,6 +91,7 @@ pub fn handle_auto_payout(
             return err!(CaparraError::NotPaid)
         }
     }
+    require!(ctx.accounts.quote.payment_registered, CaparraError::NotPaid);
 
     // ---- Window must have closed -------------------------------------------
     let clock = Clock::get()?;

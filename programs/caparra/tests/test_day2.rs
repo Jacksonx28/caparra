@@ -240,6 +240,7 @@ fn issue_ix(
         }
         .data(),
         caparra::accounts::IssueQuote {
+            keeper: s.keeper.pubkey(),
             merchant: merchant.pubkey(),
             pool: s.pool,
             mint: s.mint,
@@ -271,6 +272,7 @@ fn register_ix(
         .data(),
         caparra::accounts::RegisterPayment {
             registrar: s.keeper.pubkey(),
+            pool: s.pool,
             quote,
         }
         .to_account_metas(None),
@@ -331,8 +333,9 @@ fn assert_error(
     );
 }
 
-// Fixture: 100 NGN per token (scaled by 1e6). Notional 100,000 NGN gives
-// token_amount 1,000, premium at 250 bps is 25, worst case is 100.
+// Fixture: 100 NGN per token (scaled by 1e6). Notional 100,000 micro-NGN
+// gives 1,000 raw units of this six-decimal mint; premium at 250 bps is 25,
+// worst case is 100.
 // Band 200 bps: floor rate 98,000,000. Slip cap rate: 90,000,000.
 const RATE: u64 = 100_000_000;
 const NOTIONAL: u64 = 100_000;
@@ -354,7 +357,7 @@ fn issue_fixture(s: &mut Setup, merchant: &Keypair, merchant_ta: Pubkey, quote_i
         250,
         WINDOW,
     );
-    send(&mut s.svm, ix, merchant, &[]).expect("fixture issue_quote should succeed");
+    send(&mut s.svm, ix, merchant, &[&s.keeper]).expect("fixture issue_quote should succeed");
     quote_pda(&s.program_id, &merchant.pubkey(), quote_id)
 }
 
@@ -413,6 +416,78 @@ fn test_register_payment_mismatch() {
         read_quote(&s.svm, &quote_addr).state,
         caparra::state::QuoteState::Paid
     );
+}
+
+#[test]
+fn test_register_payment_requires_the_pool_verifier() {
+    let mut s = setup(1_000_000);
+    let (merchant, merchant_ta) = make_wallet_with_tokens(&mut s.svm, &s.mint, 10_000_000);
+    let quote_addr = issue_fixture(&mut s, &merchant, merchant_ta, 1);
+    let buyer = Keypair::new().pubkey();
+    let mut ix = register_ix(&s, &merchant.pubkey(), 1, buyer, TOKEN_AMOUNT);
+    // Neither the merchant nor the pool administrator may register a
+    // claimed transfer without the configured keeper's signature.
+    ix.accounts[0].pubkey = s.authority.pubkey();
+    assert_error(send(&mut s.svm, ix, &s.authority, &[]), "WrongKeeper");
+    let quote = read_quote(&s.svm, &quote_addr);
+    assert_eq!(quote.state, caparra::state::QuoteState::Open);
+    assert!(!quote.payment_registered);
+    assert_eq!(quote.payment_tx, [0u8; 64]);
+    assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, WORST_CASE);
+}
+
+#[test]
+fn test_register_payment_rejects_empty_evidence_and_buyer() {
+    let mut s = setup(1_000_000);
+    let (merchant, merchant_ta) = make_wallet_with_tokens(&mut s.svm, &s.mint, 10_000_000);
+    let quote_addr = issue_fixture(&mut s, &merchant, merchant_ta, 1);
+    for (buyer, payment_tx) in [(Pubkey::default(), [9u8; 64]), (Keypair::new().pubkey(), [0u8; 64])] {
+        let mut ix = register_ix(&s, &merchant.pubkey(), 1, buyer, TOKEN_AMOUNT);
+        ix.data = caparra::instruction::RegisterPayment { buyer, amount_paid: TOKEN_AMOUNT, payment_tx }.data();
+        assert_error(send(&mut s.svm, ix, &s.keeper, &[]), "PaymentMismatch");
+        assert_eq!(read_quote(&s.svm, &quote_addr).state, caparra::state::QuoteState::Open);
+    }
+}
+
+#[test]
+fn test_registration_window_boundary_and_expired_quote() {
+    let mut s = setup(1_000_000);
+    let (merchant, merchant_ta) = make_wallet_with_tokens(&mut s.svm, &s.mint, 10_000_000);
+    let q1 = issue_fixture(&mut s, &merchant, merchant_ta, 1);
+    let q2 = issue_fixture(&mut s, &merchant, merchant_ta, 2);
+    let buyer = Keypair::new().pubkey();
+
+    set_clock(&mut s.svm, T0 + WINDOW - 1);
+    let ix = register_ix(&s, &merchant.pubkey(), 1, buyer, TOKEN_AMOUNT);
+    send(&mut s.svm, ix, &s.keeper, &[]).expect("registration before window close succeeds");
+    assert_eq!(read_quote(&s.svm, &q1).state, caparra::state::QuoteState::Paid);
+
+    for timestamp in [T0 + WINDOW, T0 + WINDOW + 1] {
+        set_clock(&mut s.svm, timestamp);
+        let ix = register_ix(&s, &merchant.pubkey(), 2, buyer, TOKEN_AMOUNT);
+        assert_error(send(&mut s.svm, ix, &s.keeper, &[]), "WindowClosed");
+        assert_eq!(read_quote(&s.svm, &q2).state, caparra::state::QuoteState::Open);
+        assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, 2 * WORST_CASE);
+    }
+
+    let ix = expire_ix(&s, &merchant.pubkey(), 2);
+    send(&mut s.svm, ix, &s.keeper, &[]).expect("unregistered quote expires");
+    let ix = register_ix(&s, &merchant.pubkey(), 2, buyer, TOKEN_AMOUNT);
+    assert_error(send(&mut s.svm, ix, &s.keeper, &[]), "AlreadySettled");
+    assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, WORST_CASE);
+}
+
+#[test]
+fn test_registration_rejects_a_different_pool() {
+    let mut s = setup(1_000_000);
+    let other = setup(1_000_000);
+    s.svm.set_account(other.pool, other.svm.get_account(&other.pool).unwrap()).unwrap();
+    let (merchant, merchant_ta) = make_wallet_with_tokens(&mut s.svm, &s.mint, 10_000_000);
+    let quote_addr = issue_fixture(&mut s, &merchant, merchant_ta, 1);
+    let mut ix = register_ix(&s, &merchant.pubkey(), 1, Keypair::new().pubkey(), TOKEN_AMOUNT);
+    ix.accounts[1].pubkey = other.pool;
+    assert_error(send(&mut s.svm, ix, &s.keeper, &[]), "PaymentMismatch");
+    assert_eq!(read_quote(&s.svm, &quote_addr).state, caparra::state::QuoteState::Open);
 }
 
 #[test]
@@ -562,6 +637,81 @@ fn test_cap_case_pays_at_cap_not_beyond() {
 }
 
 #[test]
+fn test_tight_band_payout_never_exceeds_reserved_exposure() {
+    let mut s = setup(1_000_000);
+    let (merchant, merchant_ta) = make_wallet_with_tokens(&mut s.svm, &s.mint, 10_000_000);
+    let ix = issue_ix(&s, &merchant, merchant_ta, 1, NOTIONAL, RATE, 10, 250, WINDOW);
+    send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect("tight-band issue succeeds");
+    let ix = register_ix(&s, &merchant.pubkey(), 1, Keypair::new().pubkey(), TOKEN_AMOUNT);
+    send(&mut s.svm, ix, &s.keeper, &[]).expect("registration succeeds");
+    set_clock(&mut s.svm, T0 + WINDOW);
+    let before = token_amount_of(&s.svm, &merchant_ta);
+    // At this band, the rate-cap formula would owe 110 raw units, while
+    // underwriting reserved 100. The independent token cap must apply.
+    let ix = payout_ix(&s, &merchant.pubkey(), merchant_ta, 1, 1);
+    send(&mut s.svm, ix, &s.keeper, &[]).expect("extreme decline settles at token cap");
+    assert_eq!(token_amount_of(&s.svm, &merchant_ta), before + WORST_CASE);
+    assert_eq!(read_pool(&s.svm, &s.pool).total_paid_out, WORST_CASE);
+    assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, 0);
+}
+
+#[test]
+fn test_payout_rejects_wrong_recipient_and_mint() {
+    let mut s = setup(1_000_000);
+    let (merchant, merchant_ta) = make_wallet_with_tokens(&mut s.svm, &s.mint, 10_000_000);
+    let quote_addr = paid_fixture(&mut s, &merchant, merchant_ta, 1);
+    let (_, wrong_owner_ta) = make_wallet_with_tokens(&mut s.svm, &s.mint, 0);
+    let (_, wrong_mint_ta) = make_wallet_with_tokens(&mut s.svm, &Keypair::new().pubkey(), 0);
+    // Keep the merchant owner correct so this case isolates the mint
+    // constraint rather than failing the ownership check first.
+    let mut wrong_mint_account = s.svm.get_account(&wrong_mint_ta).unwrap();
+    wrong_mint_account.data[32..64].copy_from_slice(merchant.pubkey().as_ref());
+    s.svm.set_account(wrong_mint_ta, wrong_mint_account).unwrap();
+    set_clock(&mut s.svm, T0 + WINDOW);
+    let ix = payout_ix(&s, &merchant.pubkey(), wrong_owner_ta, 1, 95_000_000);
+    assert_error(send(&mut s.svm, ix, &s.keeper, &[]), "PaymentMismatch");
+    let ix = payout_ix(&s, &merchant.pubkey(), wrong_mint_ta, 1, 95_000_000);
+    assert_error(send(&mut s.svm, ix, &s.keeper, &[]), "ConstraintTokenMint");
+    assert_eq!(read_quote(&s.svm, &quote_addr).state, caparra::state::QuoteState::Paid);
+    assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, WORST_CASE);
+}
+
+#[test]
+fn test_failed_token_transfer_preserves_quote_and_reservation_for_retry() {
+    let mut s = setup(1_000_000);
+    let (merchant, merchant_ta) = make_wallet_with_tokens(&mut s.svm, &s.mint, 10_000_000);
+    let quote_addr = paid_fixture(&mut s, &merchant, merchant_ta, 1);
+    set_clock(&mut s.svm, T0 + WINDOW);
+    let before = token_amount_of(&s.svm, &merchant_ta);
+    set_token_balance(&mut s.svm, &s.vault, 0);
+    let ix = payout_ix(&s, &merchant.pubkey(), merchant_ta, 1, 95_000_000);
+    assert!(send(&mut s.svm, ix, &s.keeper, &[]).is_err(), "empty vault must fail atomically");
+    let quote = read_quote(&s.svm, &quote_addr);
+    assert_eq!(quote.state, caparra::state::QuoteState::Paid);
+    assert_eq!(quote.settlement_rate_scaled, 0);
+    assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, WORST_CASE);
+    assert_eq!(read_pool(&s.svm, &s.pool).total_paid_out, 0);
+    assert_eq!(token_amount_of(&s.svm, &merchant_ta), before);
+    set_token_balance(&mut s.svm, &s.vault, 1_000_000);
+    let ix = payout_ix(&s, &merchant.pubkey(), merchant_ta, 1, 95_000_000);
+    send(&mut s.svm, ix, &s.keeper, &[]).expect("funded retry succeeds once");
+    assert_eq!(token_amount_of(&s.svm, &merchant_ta), before + 31);
+    assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, 0);
+}
+
+#[test]
+fn test_paid_quote_cannot_expire_or_release_exposure_early() {
+    let mut s = setup(1_000_000);
+    let (merchant, merchant_ta) = make_wallet_with_tokens(&mut s.svm, &s.mint, 10_000_000);
+    let quote_addr = paid_fixture(&mut s, &merchant, merchant_ta, 1);
+    set_clock(&mut s.svm, T0 + WINDOW);
+    let ix = expire_ix(&s, &merchant.pubkey(), 1);
+    assert_error(send(&mut s.svm, ix, &s.keeper, &[]), "QuoteNotOpen");
+    assert_eq!(read_quote(&s.svm, &quote_addr).state, caparra::state::QuoteState::Paid);
+    assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, WORST_CASE);
+}
+
+#[test]
 fn test_gate_exposure_released_after_settlement() {
     // Vault 200: gate limit 160. Quote 1 reserves 100; quote 2 would take
     // exposure to 200 and fails. After quote 1 settles, its exposure is
@@ -571,7 +721,7 @@ fn test_gate_exposure_released_after_settlement() {
 
     let q1 = paid_fixture(&mut s, &merchant, merchant_ta, 1);
     let ix = issue_ix(&s, &merchant, merchant_ta, 2, NOTIONAL, RATE, 200, 250, WINDOW);
-    let res = send(&mut s.svm, ix, &merchant, &[]);
+    let res = send(&mut s.svm, ix, &merchant, &[&s.keeper]);
     assert_error(res, "GateExceeded");
 
     set_clock(&mut s.svm, T0 + WINDOW);
@@ -581,7 +731,7 @@ fn test_gate_exposure_released_after_settlement() {
     assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, 0);
 
     let ix = issue_ix(&s, &merchant, merchant_ta, 2, NOTIONAL, RATE, 200, 250, WINDOW);
-    send(&mut s.svm, ix, &merchant, &[]).expect("quote 2 should now pass the gate");
+    send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect("quote 2 should now pass the gate");
     let pool = read_pool(&s.svm, &s.pool);
     assert_eq!(pool.open_exposure, WORST_CASE);
     assert_eq!(pool.total_quotes, 2);

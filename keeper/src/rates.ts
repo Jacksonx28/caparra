@@ -1,5 +1,5 @@
 /**
- * CoinGecko rate reads. Two independent reads per settlement, per KEEPER.md:
+ * CoinGecko rate reads. Two cross-checks per settlement, per KEEPER.md:
  *
  * 1. /simple/price on the CoinGecko API host. With COINGECKO_API_KEY set
  *    that is the Pro host (pro-api.coingecko.com, x-cg-pro-api-key header);
@@ -24,6 +24,11 @@ export interface SimplePriceResult {
   usdNgn: number;
   raw: unknown;
   endpoint: string;
+  fetchedAt: string;
+  assetUpdatedAt: number;
+  usdReferenceUpdatedAt: number;
+  responseDate: string | null;
+  responseAgeSeconds: number | null;
 }
 
 export interface OnchainPriceResult {
@@ -35,6 +40,9 @@ export interface OnchainPriceResult {
   reserveUsd: number;
   raw: unknown;
   endpoint: string;
+  fetchedAt: string;
+  responseDate: string | null;
+  responseAgeSeconds: number | null;
 }
 
 interface PoolAttributes {
@@ -55,8 +63,21 @@ interface PoolEntry {
 export class CoinGeckoRates {
   private readonly base: string;
   private readonly headers: Record<string, string>;
+  private readonly fetcher: typeof fetch;
+  private readonly now: () => number;
+  private readonly maxAgeSeconds: number;
 
-  constructor(apiKey?: string) {
+  constructor(apiKey?: string, options: {
+    fetcher?: typeof fetch;
+    now?: () => number;
+    maxAgeSeconds?: number;
+  } = {}) {
+    this.fetcher = options.fetcher ?? fetch;
+    this.now = options.now ?? Date.now;
+    this.maxAgeSeconds = options.maxAgeSeconds ?? 300;
+    if (!Number.isFinite(this.maxAgeSeconds) || this.maxAgeSeconds <= 0) {
+      throw new Error("maxAgeSeconds must be positive and finite");
+    }
     if (apiKey) {
       this.base = "https://pro-api.coingecko.com/api/v3";
       this.headers = { "x-cg-pro-api-key": apiKey, accept: "application/json" };
@@ -66,34 +87,68 @@ export class CoinGeckoRates {
     }
   }
 
-  private async getJson(url: string, headers: Record<string, string>): Promise<unknown> {
+  private async getJson(url: string, headers: Record<string, string>) {
     // Hard timeout: a fetch that never resolves would wedge the keeper's
     // sequential pass loop forever (observed live on Day 5: one hung
     // request through the proxy stalled settlement past a window end).
     // Timing out turns the hang into a rates_unavailable record and a
     // retry on the next pass.
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
+    const res = await this.fetcher(url, {
+      headers: { ...headers, "cache-control": "no-cache" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       throw new Error(`GET ${url} -> HTTP ${res.status} ${body.slice(0, 200)}`);
     }
-    return res.json();
+    const now = this.now();
+    const responseDate = res.headers.get("date");
+    const ageHeader = res.headers.get("age");
+    const responseAgeSeconds = ageHeader === null ? null : Number(ageHeader);
+    if (responseAgeSeconds !== null && (
+      !Number.isFinite(responseAgeSeconds) || responseAgeSeconds < 0 ||
+      responseAgeSeconds > this.maxAgeSeconds
+    )) throw new Error("price response has an invalid or stale cache age");
+    if (responseDate !== null) {
+      const timestamp = Date.parse(responseDate);
+      if (!Number.isFinite(timestamp) || now - timestamp > this.maxAgeSeconds * 1_000 ||
+        timestamp - now > 30_000) throw new Error("price response has an invalid or stale date");
+    }
+    return {
+      raw: await res.json() as unknown,
+      fetchedAt: new Date(now).toISOString(),
+      responseDate,
+      responseAgeSeconds,
+    };
   }
 
   /** /simple/price for the asset plus usd-coin, in one call. */
   async simplePriceNgn(coingeckoId: string): Promise<SimplePriceResult> {
     const ids = coingeckoId === "usd-coin" ? "usd-coin" : `${coingeckoId},usd-coin`;
-    const url = `${this.base}/simple/price?ids=${ids}&vs_currencies=ngn`;
-    const raw = (await this.getJson(url, this.headers)) as Record<
+    const url = `${this.base}/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=ngn&include_last_updated_at=true`;
+    const response = await this.getJson(url, this.headers);
+    const raw = response.raw as Record<
       string,
-      { ngn?: number } | undefined
+      { ngn?: number; last_updated_at?: number } | undefined
     >;
     const ngn = raw?.[coingeckoId]?.ngn;
     const usdNgn = raw?.["usd-coin"]?.ngn;
-    if (typeof ngn !== "number" || !(ngn > 0) || typeof usdNgn !== "number" || !(usdNgn > 0)) {
+    if (typeof ngn !== "number" || !Number.isFinite(ngn) || !(ngn > 0) ||
+      typeof usdNgn !== "number" || !Number.isFinite(usdNgn) || !(usdNgn > 0)) {
       throw new Error(`simple/price returned no usable NGN rate for ${coingeckoId}`);
     }
-    return { ngn, usdNgn, raw, endpoint: url };
+    const assetUpdatedAt = raw?.[coingeckoId]?.last_updated_at;
+    const usdReferenceUpdatedAt = raw?.["usd-coin"]?.last_updated_at;
+    for (const updatedAt of [assetUpdatedAt, usdReferenceUpdatedAt]) {
+      const nowSeconds = this.now() / 1_000;
+      if (typeof updatedAt !== "number" || !Number.isSafeInteger(updatedAt) || updatedAt <= 0 ||
+        nowSeconds - updatedAt > this.maxAgeSeconds || updatedAt - nowSeconds > 30) {
+        throw new Error("simple/price returned a missing, stale or future update timestamp");
+      }
+    }
+    return { ...response, ngn, usdNgn, endpoint: url,
+      assetUpdatedAt: assetUpdatedAt!, usdReferenceUpdatedAt: usdReferenceUpdatedAt! };
   }
 
   /**
@@ -101,6 +156,12 @@ export class CoinGeckoRates {
    * Solana, USD price converted at usdNgn.
    */
   async onchainPriceNgn(onchainAddress: string, usdNgn: number): Promise<OnchainPriceResult> {
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(onchainAddress)) {
+      throw new Error("invalid Solana price-source address");
+    }
+    if (!Number.isFinite(usdNgn) || usdNgn <= 0) {
+      throw new Error("invalid NGN conversion reference");
+    }
     const attempts: Array<{ endpoint: string; headers: Record<string, string> }> = [
       {
         endpoint: `${this.base}/onchain/networks/solana/tokens/${onchainAddress}/pools?page=1`,
@@ -114,10 +175,12 @@ export class CoinGeckoRates {
     let lastError: unknown = null;
     for (const attempt of attempts) {
       try {
-        const raw = (await this.getJson(attempt.endpoint, attempt.headers)) as {
+        const response = await this.getJson(attempt.endpoint, attempt.headers);
+        const raw = response.raw as {
           data?: PoolEntry[];
         };
-        const pools = raw?.data ?? [];
+        const pools = raw?.data;
+        if (!Array.isArray(pools)) throw new Error("onchain price response has no pool array");
         let best: { usd: number; reserveUsd: number; poolAddress: string } | null = null;
         for (const pool of pools) {
           const attrs = pool.attributes ?? {};
@@ -125,12 +188,14 @@ export class CoinGeckoRates {
           const baseId = pool.relationships?.base_token?.data?.id ?? "";
           const quoteId = pool.relationships?.quote_token?.data?.id ?? "";
           let usd: number | undefined;
-          if (baseId.endsWith(onchainAddress)) {
+          if (baseId === `solana_${onchainAddress}`) {
             usd = Number(attrs.base_token_price_usd);
-          } else if (quoteId.endsWith(onchainAddress)) {
+          } else if (quoteId === `solana_${onchainAddress}`) {
             usd = Number(attrs.quote_token_price_usd);
           }
-          if (usd !== undefined && Number.isFinite(usd) && usd > 0) {
+          if (usd !== undefined && Number.isFinite(usd) && usd > 0 &&
+            Number.isFinite(reserveUsd) && reserveUsd > 0 &&
+            typeof attrs.address === "string" && attrs.address.length > 0) {
             if (!best || reserveUsd > best.reserveUsd) {
               best = { usd, reserveUsd, poolAddress: attrs.address ?? "" };
             }
@@ -139,12 +204,14 @@ export class CoinGeckoRates {
         if (!best) {
           throw new Error(`no priced Solana pool found for token ${onchainAddress}`);
         }
+        const ngn = best.usd * usdNgn;
+        if (!Number.isFinite(ngn) || ngn <= 0) throw new Error("invalid converted onchain NGN price");
         return {
-          ngn: best.usd * usdNgn,
+          ...response,
+          ngn,
           usd: best.usd,
           poolAddress: best.poolAddress,
           reserveUsd: best.reserveUsd,
-          raw,
           endpoint: attempt.endpoint,
         };
       } catch (err) {

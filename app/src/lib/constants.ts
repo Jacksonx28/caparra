@@ -1,7 +1,6 @@
 // Shared constants for the Caparra frontend.
-// Amounts follow the program's scaled unit system, the same one used in the
-// Day 2 and Day 3 devnet rehearsals: notional_ngn is NGN x 1e6 and
-// token_amount is token x 1e6. Display helpers in format.ts divide by 1e6.
+// Naira notionals/rates use 1e6. Token amounts use each mint's raw units:
+// USDC has 6 decimals; wrapped SOL has 9. Keep these scales separate.
 
 export const PROGRAM_ID =
   process.env.NEXT_PUBLIC_CAPARRA_PROGRAM_ID ??
@@ -12,7 +11,7 @@ export const RPC_URL =
 
 export const NETWORK = process.env.NEXT_PUBLIC_SOLANA_NETWORK ?? "devnet";
 
-export const UNIT = 1_000_000; // scaled units per whole NGN / per whole token
+export const UNIT = 1_000_000; // micro-naira / scaled rate units
 
 export const USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 export const WSOL_MINT = "So11111111111111111111111111111111111111112";
@@ -22,6 +21,8 @@ export interface TokenMeta {
   symbol: string;
   name: string;
   coingeckoId: string;
+  decimals: number;
+  tokenScale: number;
   /** True for the Day 2 throwaway rehearsal mint. */
   rehearsalMint?: boolean;
   /**
@@ -33,14 +34,16 @@ export interface TokenMeta {
 }
 
 export const TOKENS: Record<string, TokenMeta> = {
-  [USDC_MINT]: { symbol: "USDC", name: "USD Coin (devnet)", coingeckoId: "usd-coin", displayScale: UNIT },
-  [WSOL_MINT]: { symbol: "SOL", name: "Wrapped SOL", coingeckoId: "solana", displayScale: UNIT },
+  [USDC_MINT]: { symbol: "USDC", name: "USD Coin (devnet)", coingeckoId: "usd-coin", displayScale: UNIT, decimals: 6, tokenScale: 1_000_000 },
+  [WSOL_MINT]: { symbol: "SOL", name: "Wrapped SOL", coingeckoId: "solana", displayScale: UNIT, decimals: 9, tokenScale: 1_000_000_000 },
   [TEST_MINT]: {
     symbol: "TEST",
     name: "Rehearsal test mint",
     coingeckoId: "solana",
     rehearsalMint: true,
     displayScale: 1,
+    decimals: 0,
+    tokenScale: 1,
   },
 };
 
@@ -51,6 +54,8 @@ export function tokenMeta(mint: string): TokenMeta {
       name: "Unknown mint",
       coingeckoId: "solana",
       displayScale: UNIT,
+      decimals: 6,
+      tokenScale: UNIT,
     }
   );
 }

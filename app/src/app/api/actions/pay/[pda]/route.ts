@@ -1,13 +1,14 @@
-import { PublicKey, Transaction } from "@solana/web3.js";
+import { PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import {
   createAssociatedTokenAccountInstruction,
   createTransferInstruction,
+  createSyncNativeInstruction,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import { fmtNgn, fmtToken } from "@/lib/format";
 import { tokenMeta } from "@/lib/constants";
-import { fetchChain } from "@/lib/server/chain";
-import { getConnection } from "@/lib/server/program";
+import { fetchQuote } from "@/lib/server/chain";
+import { getConnection, loadServiceKeypair } from "@/lib/server/program";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +26,9 @@ export async function OPTIONS() {
 }
 
 async function findQuote(pda: string) {
-  const chain = await fetchChain();
-  return chain.quotes.find((q) => q.pubkey === pda);
+  const result = await fetchQuote(pda, { allowStale: false });
+  if (result === "unavailable") throw new Error("The chain is temporarily unavailable. Try again shortly.");
+  return result === "missing" ? undefined : result.quote;
 }
 
 export async function GET(
@@ -51,7 +53,7 @@ export async function GET(
       links: {
         actions: [
           {
-            label: `Pay ${fmtToken(quote.tokenAmount, meta.symbol, quote.displayScale)}`,
+            label: `Pay ${fmtToken(quote.tokenAmount, meta.symbol, meta.tokenScale)}`,
             href: `${origin}/api/actions/pay/${pda}`,
             type: "transaction",
           },
@@ -72,11 +74,14 @@ export async function POST(
     if (!quote) {
       return Response.json({ message: "Quote not found" }, { status: 404, headers: HEADERS });
     }
-    if (quote.state !== "open") {
+    if (quote.state !== "open" || quote.paymentRegistered || quote.windowEnd <= Math.floor(Date.now() / 1000)) {
       return Response.json(
         { message: "This quote is no longer open for payment." },
         { status: 400, headers: HEADERS },
       );
+    }
+    if (quote.windowEnd - Math.floor(Date.now() / 1000) < 45) {
+      return Response.json({ message: "This quote is too close to expiry to confirm and register a payment. Ask for a new link." }, { status: 409, headers: HEADERS });
     }
     const body = (await request.json()) as { account?: string };
     if (!body.account) {
@@ -85,6 +90,10 @@ export async function POST(
     const buyer = new PublicKey(body.account);
     const mint = new PublicKey(quote.mint);
     const merchant = new PublicKey(quote.merchant);
+    if (!merchant.equals(loadServiceKeypair().publicKey)) {
+      return Response.json({ message: "This link is not issued by the configured demo merchant." }, { status: 403, headers: HEADERS });
+    }
+    if (buyer.equals(merchant)) return Response.json({ message: "The buyer must be different from the merchant." }, { status: 400, headers: HEADERS });
     const buyerAta = getAssociatedTokenAddressSync(mint, buyer);
     const merchantAta = getAssociatedTokenAddressSync(mint, merchant);
     const conn = getConnection();
@@ -93,9 +102,17 @@ export async function POST(
     if (!buyerAtaInfo) {
       tx.add(createAssociatedTokenAccountInstruction(buyer, buyerAta, buyer, mint));
     }
-    tx.add(
-      createTransferInstruction(buyerAta, merchantAta, buyer, quote.tokenAmount),
-    );
+    if (quote.mint === "So11111111111111111111111111111111111111112") {
+      const wrapped = buyerAtaInfo ? BigInt((await conn.getTokenAccountBalance(buyerAta)).value.amount) : BigInt(0);
+      const shortfall = BigInt(quote.tokenAmount) - wrapped;
+      if (shortfall > BigInt(0)) tx.add(
+        SystemProgram.transfer({ fromPubkey: buyer, toPubkey: buyerAta, lamports: shortfall }),
+        createSyncNativeInstruction(buyerAta),
+      );
+    }
+    const transfer = createTransferInstruction(buyerAta, merchantAta, buyer, BigInt(quote.tokenAmount));
+    transfer.keys.push({ pubkey: new PublicKey(pda), isSigner: false, isWritable: false });
+    tx.add(transfer);
     const { blockhash } = await conn.getLatestBlockhash("confirmed");
     tx.recentBlockhash = blockhash;
     tx.feePayer = buyer;
@@ -110,7 +127,7 @@ export async function POST(
     );
   } catch (err) {
     return Response.json(
-      { message: err instanceof Error ? err.message : "Could not build the payment" },
+      { message: err instanceof Error && err.message.startsWith("The chain") ? err.message : "Could not build the payment. Check the account and try again." },
       { status: 500, headers: HEADERS },
     );
   }

@@ -6,7 +6,8 @@ use anchor_lang::prelude::*;
 pub struct Pool {
     /// Admin only (Jackson's wallet).
     pub authority: Pubkey,
-    /// The keeper wallet; only it may call auto_payout.
+    /// Trusted quote/payment/rate attestor. Required for quote issuance,
+    /// payment registration and settlement.
     pub keeper: Pubkey,
     /// The payout token mint for this pool.
     pub mint: Pubkey,
@@ -40,9 +41,9 @@ pub struct QuoteRecord {
     pub mint: Pubkey,
     pub pool: Pubkey,
     pub quote_id: u64,
-    /// The NGN amount the merchant priced at.
+    /// The NGN amount the merchant priced at, scaled by 1,000,000.
     pub notional_ngn: u64,
-    /// What the buyer pays: notional_ngn / quote_rate, in token units.
+    /// What the buyer pays, in this mint's base units (10^mint.decimals).
     pub token_amount: u64,
     /// NGN per token x 1,000,000, as read by the server at quote time.
     pub quote_rate_scaled: u64,

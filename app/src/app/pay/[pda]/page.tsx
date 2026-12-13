@@ -21,7 +21,7 @@ export async function generateMetadata({
   if (!quote) return { title: "Pay" };
   const meta = tokenMeta(quote.mint);
   const title = `Pay ${fmtNgn(quote.notionalNgn, quote.displayScale)}`;
-  const description = `Pay ${fmtToken(quote.tokenAmount, meta.symbol, quote.displayScale)} directly to the merchant. The merchant is paid in full at checkout, and the guarantee pool covers the rate if it slips past the band.`;
+  const description = `Pay ${fmtToken(quote.tokenAmount, meta.symbol, meta.tokenScale)} directly to the merchant. The merchant is paid in full at checkout, and the guarantee pool covers the rate if it slips past the band.`;
   return {
     title,
     description,

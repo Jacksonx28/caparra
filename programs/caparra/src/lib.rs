@@ -22,8 +22,8 @@ pub mod caparra {
         crate::instructions::initialize_pool::handle_initialize_pool(ctx)
     }
 
-    /// Issue a guaranteed quote: computes the token amount from the quote
-    /// rate, charges the premium into the vault, and enforces the
+    /// Issue a keeper-approved guaranteed quote: computes the token amount
+    /// from the quote rate, charges the premium into the vault, and enforces the
     /// underwriting gate against the pool's open worst-case exposure.
     pub fn issue_quote(
         ctx: Context<IssueQuote>,
@@ -49,7 +49,8 @@ pub mod caparra {
 
     /// Bind a buyer payment to an open quote: records the buyer, the amount
     /// paid and the payment transaction reference, and moves the quote to
-    /// Paid. The amount must equal the quote's token amount exactly.
+    /// Paid. The pool keeper must attest the payment before the window ends,
+    /// and the amount must equal the quote's token amount exactly.
     pub fn register_payment(
         ctx: Context<RegisterPayment>,
         buyer: Pubkey,

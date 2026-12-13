@@ -115,12 +115,12 @@ async function readChain(): Promise<ChainJson> {
     }),
   );
 
-  const quotes: QuoteJson[] = quoteAll.map((q: any) => mapQuote(q.publicKey, q.account));
+  const quotes: QuoteJson[] = quoteAll.map((q: { publicKey: PublicKey; account: Parameters<typeof mapQuote>[1] }) => mapQuote(q.publicKey, q.account));
 
   // newest first by issue time (quoteId is the issue timestamp), so a fresh
   // short-window quote leads the receipts instead of sinking below older
   // long-window ones
-  quotes.sort((a, b) => Number(b.quoteId) - Number(a.quoteId) || b.windowEnd - a.windowEnd);
+  quotes.sort((a, b) => BigInt(a.quoteId) === BigInt(b.quoteId) ? b.windowEnd - a.windowEnd : BigInt(a.quoteId) < BigInt(b.quoteId) ? 1 : -1);
   return { pools, quotes, fetchedAt: Math.floor(Date.now() / 1000) };
 }
 
@@ -131,6 +131,7 @@ async function readChain(): Promise<ChainJson> {
  */
 export async function fetchQuote(
   pda: string,
+  { allowStale = true }: { allowStale?: boolean } = {},
 ): Promise<{ quote: QuoteJson; now: number } | "missing" | "unavailable"> {
   let key: PublicKey;
   try {
@@ -151,7 +152,7 @@ export async function fetchQuote(
     }
   }
   // last resort: the shared snapshot, if one exists
-  if (snapshot) {
+  if (allowStale && snapshot) {
     const quote = snapshot.data.quotes.find((q) => q.pubkey === pda);
     if (quote) return { quote, now: snapshot.data.fetchedAt };
   }
