@@ -25,7 +25,7 @@ const figures = JetBrains_Mono({
   subsets: ["latin"],
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://caparra.vercel.app";
 const description =
   "The merchant is paid in full at checkout. If the CoinGecko rate slips past the band, the guarantee pool tops the merchant up automatically. The naira price you quote is the naira price you keep.";
 
