@@ -310,7 +310,7 @@ export async function drawReceiptCard(quote: QuoteJson): Promise<Blob> {
   drawLogo(ctx, 60, 60, 65, 63);
   text(ctx, "Caparra", 145, 63, { size: 46, family: "display", tracking: -1.9, lineHeight: 1.18 });
   text(ctx, "RECEIPT", 1020, 62, { size: 26, weight: 700, tracking: 2.5, align: "right" });
-  text(ctx, `${NETWORK.toUpperCase()} · DESIGN PREVIEW`, 1020, 102, {
+  text(ctx, NETWORK.toUpperCase(), 1020, 102, {
     size: 24, color: MUTED, align: "right", lineHeight: 1.25, maxWidth: 392,
   });
   rule(ctx, 60, 155, 960);
