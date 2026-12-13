@@ -9,21 +9,22 @@
  *    mark the quote held in the snapshot record, retry next pass), and on
  *    agreement auto_payout is called with the midpoint rate and the hash
  *    of the combined snapshot.
- *  - A quote still diverging after window_end + grace is recorded as
- *    closed unpaid with the reason published, and the keeper stops
- *    retrying it. (No onchain instruction closes a Paid quote unpaid;
- *    the published snapshot record is the close-out, per KEEPER.md.)
+ *  - A quote still diverging after window_end + grace is reported as held,
+ *    and retries continue. There is no onchain instruction to close a Paid
+ *    quote unpaid; a local log entry must not strand its reserved cover.
  *  - Every action, and every deliberate non-action, is written to the
  *    snapshot store with its evidence. A quote is never settled on a
  *    missing rate.
  */
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { sendAndConfirmHttp } from "./solana_send.js";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { loadConfig, loadTokenRegistry, type TokenSource } from "./config.js";
 import { CoinGeckoRates } from "./rates.js";
+import { registerObservedPayment } from "./payments.js";
 import { SnapshotStore, type SnapshotRecord } from "./snapshots.js";
 import {
   divergencePct,
@@ -31,6 +32,7 @@ import {
   fromScaledRate,
   isDiverged,
   midpoint,
+  payoutAmount,
   snapshotHash,
   toScaledRate,
 } from "./logic.js";
@@ -45,7 +47,7 @@ function stateName(state: Record<string, unknown>): string {
   return Object.keys(state)[0] ?? "unknown";
 }
 
-interface HeldInfo {
+export interface HeldInfo {
   firstHeldAt: number;
   graceReported: boolean;
 }
@@ -55,7 +57,10 @@ async function main(): Promise<void> {
   const registry = loadTokenRegistry();
   const secret = JSON.parse(fs.readFileSync(cfg.keypairPath, "utf8")) as number[];
   const keeperKeypair = Keypair.fromSecretKey(Uint8Array.from(secret));
-  const connection = new Connection(cfg.rpcUrl, "confirmed");
+  const connection = new Connection(cfg.rpcUrl, {
+    commitment: "confirmed",
+    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(20_000) }),
+  });
   const wallet = new anchor.Wallet(keeperKeypair);
   const provider = new anchor.AnchorProvider(connection, wallet, {
     commitment: "confirmed",
@@ -97,7 +102,7 @@ async function main(): Promise<void> {
   log("keeper stopped");
 }
 
-interface PassContext {
+export interface PassContext {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   program: any;
   snapshots: SnapshotStore;
@@ -107,9 +112,11 @@ interface PassContext {
   keeperKeypair: Keypair;
   held: Map<string, HeldInfo>;
   pass: number;
+  /** Test adapter; production always uses the HTTPS transaction sender. */
+  sendTransaction?: typeof sendAndConfirmHttp;
 }
 
-async function runPass(ctx: PassContext): Promise<void> {
+export async function runPass(ctx: PassContext): Promise<void> {
   const { program, snapshots, keeperKeypair, pass } = ctx;
   const now = Math.floor(Date.now() / 1000);
 
@@ -126,7 +133,6 @@ async function runPass(ctx: PassContext): Promise<void> {
     const quoteKey = entry.publicKey.toBase58();
     const state = stateName(quote.state);
     const windowEnd = Number(quote.windowEnd.toString());
-    if (windowEnd > now) continue;
     const poolEntry = poolByKey.get(quote.pool.toBase58());
     if (!poolEntry) continue;
 
@@ -141,6 +147,17 @@ async function runPass(ctx: PassContext): Promise<void> {
     };
 
     try {
+      if (state === "open" && windowEnd > now) {
+        if (poolEntry.account.keeper.equals(keeperKeypair.publicKey)) {
+          const registration = await registerObservedPayment({
+            program, quoteKey: entry.publicKey, quote, poolKey: poolEntry.pubkey,
+            keeper: keeperKeypair, demoMerchant: ctx.cfg.demoMerchant, now, sendTransaction: ctx.sendTransaction,
+          });
+          if (registration) snapshots.append({ ...base, event: "payment_registration", ...registration });
+        }
+        continue;
+      }
+      if (windowEnd > now) continue;
       if (state === "open") {
         const expireTx = await program.methods
           .expireQuote()
@@ -150,34 +167,22 @@ async function runPass(ctx: PassContext): Promise<void> {
             quote: entry.publicKey,
           })
           .transaction();
-        const tx = await sendAndConfirmHttp(program.provider.connection, expireTx, [
+        const tx = await (ctx.sendTransaction ?? sendAndConfirmHttp)(program.provider.connection, expireTx, [
           keeperKeypair,
         ]);
         snapshots.append({ ...base, event: "expiry", tx, detail: "window closed with no payment registered" });
         log(`pass ${pass}: expired unpaid quote ${quote.quoteId.toString()} on pool ${quote.pool.toBase58()} tx ${tx}`);
         continue;
       }
-      if (state !== "paid") continue;
+      if (state !== "paid") {
+        ctx.held.delete(quoteKey);
+        continue;
+      }
 
       // Settlement is the recorded keeper's job, and only theirs.
       if (poolEntry.account.keeper.toBase58() !== keeperKeypair.publicKey.toBase58()) continue;
 
       const heldInfo = ctx.held.get(quoteKey);
-      if (heldInfo && now > windowEnd + ctx.cfg.graceSeconds) {
-        if (!heldInfo.graceReported) {
-          heldInfo.graceReported = true;
-          snapshots.append({
-            ...base,
-            event: "grace_expired_unpaid",
-            detail:
-              "sources still diverged after window_end + grace; quote closed unpaid in the published record, keeper stops retrying",
-            firstHeldAt: new Date(heldInfo.firstHeldAt * 1000).toISOString(),
-          });
-          log(`pass ${pass}: quote ${quote.quoteId.toString()} grace expired while held; recorded closed unpaid`);
-        }
-        continue;
-      }
-
       const source = ctx.registry[quote.mint.toBase58()];
       if (!source) {
         snapshots.append({
@@ -209,19 +214,16 @@ async function runPass(ctx: PassContext): Promise<void> {
       const evidence = {
         quote: quoteKey,
         quoteId: quote.quoteId.toString(),
-        simplePrice: { endpoint: simple.endpoint, ngn: simple.ngn, raw: simple.raw },
+        simplePrice: { ...simple },
         onchainPrice: {
-          endpoint: onchain.endpoint,
-          ngn: onchain.ngn,
-          usd: onchain.usd,
-          poolAddress: onchain.poolAddress,
-          reserveUsd: onchain.reserveUsd,
+          ...onchain,
         },
         divergencePct: divergence,
       };
 
       if (isDiverged(simple.ngn, onchain.ngn)) {
-        if (!heldInfo) ctx.held.set(quoteKey, { firstHeldAt: now, graceReported: false });
+        const held = heldInfo ?? { firstHeldAt: now, graceReported: false };
+        ctx.held.set(quoteKey, held);
         snapshots.append({
           ...base,
           event: "held_divergence",
@@ -231,6 +233,15 @@ async function runPass(ctx: PassContext): Promise<void> {
           detail: "sources differ by more than 1 percent; not paying this pass, will retry",
           evidence,
         });
+        if (!held.graceReported && now > windowEnd + ctx.cfg.graceSeconds) {
+          snapshots.append({
+            ...base,
+            event: "grace_elapsed_held",
+            detail: "sources diverge beyond the grace period; quote remains Paid onchain, cover remains reserved, retries continue",
+            firstHeldAt: new Date(held.firstHeldAt * 1000).toISOString(),
+          });
+          held.graceReported = true;
+        }
         log(
           `pass ${pass}: quote ${quote.quoteId.toString()} HELD, sources diverge ${divergence.toFixed(3)}% ` +
             `(simple ${simple.ngn.toFixed(2)}, onchain ${onchain.ngn.toFixed(2)})`,
@@ -242,7 +253,16 @@ async function runPass(ctx: PassContext): Promise<void> {
       const settlementScaled = toScaledRate(rateUsed);
       const quoteRateScaled = BigInt(quote.quoteRateScaled.toString());
       const evaluation = evaluateSettlement(quoteRateScaled, Number(quote.bandBps), settlementScaled);
-      const hash = snapshotHash({ ...evidence, rateUsedNgn: rateUsed });
+      const expectedPayout = payoutAmount(
+        BigInt(quote.tokenAmount.toString()), quoteRateScaled, Number(quote.bandBps), settlementScaled,
+      );
+      const settlementEvidence = {
+        ...evidence,
+        rateUsedNgn: rateUsed,
+        settlementRateScaled: settlementScaled.toString(),
+        expectedPayoutRaw: expectedPayout.toString(),
+      };
+      const hash = snapshotHash(settlementEvidence);
 
       const merchantTokenAccount = getAssociatedTokenAddressSync(
         quote.mint,
@@ -262,7 +282,15 @@ async function runPass(ctx: PassContext): Promise<void> {
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .transaction();
-      const tx = await sendAndConfirmHttp(program.provider.connection, payoutTx, [
+      // Persist the complete evidence before submitting. If disk writes fail,
+      // no rate commitment is submitted without its recoverable payload.
+      snapshots.append({
+        ...base,
+        event: "settlement_intent",
+        snapshotHash: hash.hex,
+        evidence: settlementEvidence,
+      });
+      const tx = await (ctx.sendTransaction ?? sendAndConfirmHttp)(program.provider.connection, payoutTx, [
         keeperKeypair,
       ]);
 
@@ -280,7 +308,8 @@ async function runPass(ctx: PassContext): Promise<void> {
         decision: evaluation.decision,
         snapshotHash: hash.hex,
         tx,
-        evidence,
+        expectedPayoutRaw: expectedPayout.toString(),
+        evidence: settlementEvidence,
       });
       log(
         `pass ${pass}: settled quote ${quote.quoteId.toString()} (${evaluation.decision}) ` +
@@ -297,7 +326,9 @@ async function runPass(ctx: PassContext): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error(`keeper fatal: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(`keeper fatal: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
+    process.exit(1);
+  });
+}

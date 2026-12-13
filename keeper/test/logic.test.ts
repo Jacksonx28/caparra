@@ -7,6 +7,8 @@ import {
   fromScaledRate,
   isDiverged,
   midpoint,
+  payoutAmount,
+  U64_MAX,
   snapshotHash,
   toScaledRate,
 } from "../src/logic.js";
@@ -85,7 +87,7 @@ test("scaling: whole and fractional rates scale by 1e6", () => {
 });
 
 test("scaling: rounds to the nearest scaled unit and round-trips", () => {
-  assert.equal(toScaledRate(0.0000004), 0n); // below half a unit rounds to 0
+  assert.throws(() => toScaledRate(0.0000004)); // a zero onchain rate is invalid
   assert.equal(toScaledRate(0.0000006), 1n);
   assert.equal(fromScaledRate(toScaledRate(84_641.5)), 84_641.5);
   assert.equal(fromScaledRate(95_000_000n), 95);
@@ -112,4 +114,34 @@ test("snapshot hash is deterministic regardless of key order", () => {
   assert.equal(a.bytes.length, 32);
   const c = snapshotHash({ quote: "Q", rates: { simple: 100, onchain: 102 } });
   assert.notEqual(a.hex, c.hex);
+});
+
+
+test("scaling rejects unsafe integer conversion and overflow", () => {
+  assert.throws(() => toScaledRate(Number.MAX_SAFE_INTEGER));
+  assert.throws(() => toScaledRate(Number.MAX_VALUE));
+});
+
+test("nonfinite source rates and invalid thresholds fail closed", () => {
+  for (const value of [Infinity, -Infinity, NaN, 0, -1]) {
+    assert.throws(() => midpoint(value, 100));
+    assert.throws(() => divergencePct(value, 100));
+  }
+  assert.throws(() => isDiverged(100, 100, NaN));
+  assert.throws(() => isDiverged(100, 100, -1));
+});
+
+test("published payout matches integer floor, rate cap and token cap", () => {
+  assert.equal(payoutAmount(1000n, QUOTE_RATE, 200, 95_000_000n), 31n);
+  assert.equal(payoutAmount(1000n, QUOTE_RATE, 200, 1_000_000n), 88n);
+  assert.equal(payoutAmount(1000n, QUOTE_RATE, 10, 1_000_000n), 100n);
+  assert.equal(payoutAmount(1000n, QUOTE_RATE, 200, 98_000_000n), 0n);
+  assert.equal(payoutAmount(1000n, QUOTE_RATE, 200, 105_000_000n), 0n);
+  assert.equal(payoutAmount(U64_MAX, QUOTE_RATE, 10, 1n), U64_MAX / 10n);
+});
+
+test("settlement rejects invalid onchain integer inputs", () => {
+  assert.throws(() => evaluateSettlement(0n, 200, 1n));
+  assert.throws(() => evaluateSettlement(QUOTE_RATE, 200, 0n));
+  assert.throws(() => payoutAmount(U64_MAX + 1n, QUOTE_RATE, 200, 1n));
 });

@@ -92,10 +92,11 @@ async function splTransfer(
   source: PublicKey,
   destination: PublicKey,
   amount: bigint,
+  quoteReference?: PublicKey,
 ): Promise<string> {
-  const tx = new Transaction().add(
-    createTransferInstruction(source, destination, authority.publicKey, amount, [], TOKEN_PROGRAM_ID),
-  );
+  const ix = createTransferInstruction(source, destination, authority.publicKey, amount, [], TOKEN_PROGRAM_ID);
+  if (quoteReference) ix.keys.push({ pubkey: quoteReference, isSigner: false, isWritable: false });
+  const tx = new Transaction().add(ix);
   return sendAndConfirmHttp(connection, tx, [authority]);
 }
 
@@ -203,8 +204,7 @@ async function main(): Promise<void> {
   const rates = new CoinGeckoRates(cfg.coingeckoApiKey);
   const simple = await rates.simplePriceNgn("solana");
   const quoteRateScaled = toScaledRate(simple.ngn);
-  const rateWholeNgn = Math.floor(simple.ngn);
-  const notionalNgn = rateWholeNgn * TARGET_TOKEN_AMOUNT;
+  const notionalNgn = (BigInt(TARGET_TOKEN_AMOUNT) * quoteRateScaled + 999_999_999n) / 1_000_000_000n;
   const quoteId = Math.floor(Date.now() / 1000);
   const quoteHash = snapshotHash({ endpoint: simple.endpoint, raw: simple.raw });
   const quoteKey = pda(
@@ -214,7 +214,7 @@ async function main(): Promise<void> {
   const issueTx = await program.methods
     .issueQuote(
       new BN(quoteId),
-      new BN(notionalNgn),
+      new BN(notionalNgn.toString()),
       new BN(quoteRateScaled.toString()),
       BAND_BPS,
       PREMIUM_BPS,
@@ -222,6 +222,7 @@ async function main(): Promise<void> {
       Array.from(quoteHash.bytes),
     )
     .accounts({
+      keeper: deployer.publicKey,
       merchant: merchant.publicKey,
       pool: solPoolKey,
       mint: NATIVE_MINT,
@@ -240,7 +241,7 @@ async function main(): Promise<void> {
   out.quoteId = quoteId;
   out.quoteRateNgn = simple.ngn;
   out.quoteRateScaled = quoteRateScaled.toString();
-  out.notionalNgn = notionalNgn;
+  out.notionalNgn = notionalNgn.toString();
   out.tokenAmount = tokenAmount.toString();
   out.bandBps = BAND_BPS;
   out.premiumBps = PREMIUM_BPS;
@@ -249,7 +250,7 @@ async function main(): Promise<void> {
   out.windowEndIso = new Date(Number(issued.windowEnd.toString()) * 1000).toISOString();
 
   // ---- 5. Buyer pays the merchant the exact token_amount -------------------
-  sigs.payment = await splTransfer(connection, deployer, deployerWsolAta, merchantWsolAta, tokenAmount);
+  sigs.payment = await splTransfer(connection, deployer, deployerWsolAta, merchantWsolAta, tokenAmount, quoteKey);
 
   // ---- 6. Register the payment (the last manual step) -----------------------
   const paymentTxBytes = Array.from(anchor.utils.bytes.bs58.decode(sigs.payment));
@@ -258,7 +259,7 @@ async function main(): Promise<void> {
   }
   const registerTx = await program.methods
     .registerPayment(deployer.publicKey, new BN(tokenAmount.toString()), paymentTxBytes)
-    .accounts({ registrar: deployer.publicKey, quote: quoteKey })
+    .accounts({ registrar: deployer.publicKey, pool: solPoolKey, quote: quoteKey })
     .transaction();
   sigs.registerPayment = await sendAndConfirmHttp(connection, registerTx, [deployer]);
 

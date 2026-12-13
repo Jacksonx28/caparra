@@ -53,9 +53,9 @@ export default function PoolView() {
                 return (
                   <li key={p.pubkey} className="flex flex-wrap gap-x-2 text-sm tabular-nums text-ink">
                     <strong className="text-ink">{meta.symbol} pool:</strong>
-                    holds {fmtToken(p.vaultBalance, meta.symbol, meta.displayScale)}, cover reserved{" "}
-                    {fmtToken(p.openExposure, meta.symbol, meta.displayScale)}, paid out so far{" "}
-                    {fmtToken(p.totalPaidOut, meta.symbol, meta.displayScale)}
+                    holds {fmtToken(p.vaultBalance, meta.symbol, meta.tokenScale)}, cover reserved{" "}
+                    {fmtToken(p.openExposure, meta.symbol, meta.tokenScale)}, paid out so far{" "}
+                    {fmtToken(p.totalPaidOut, meta.symbol, meta.tokenScale)}
                     {meta.rehearsalMint && <span className="text-ochre-deep">(rehearsal mint)</span>}
                   </li>
                 );

@@ -25,7 +25,7 @@ export function buildEvents(chain: ChainJson | null): LedgerEvent[] {
       ts: issuedTs,
       kind: "quote_issued",
       title: "Quote issued",
-      detail: `${fmtNgn(q.notionalNgn, q.displayScale)} at ${fmtToken(q.tokenAmount, meta.symbol, q.displayScale)} with a ${(q.bandBps / 100).toFixed(2)}% band. Premium of ${fmtToken(q.premiumAmount, meta.symbol, q.displayScale)} moved into the pool.`,
+      detail: `${fmtNgn(q.notionalNgn, q.displayScale)} at ${fmtToken(q.tokenAmount, meta.symbol, meta.tokenScale)} with a ${(q.bandBps / 100).toFixed(2)}% band. Premium of ${fmtToken(q.premiumAmount, meta.symbol, meta.tokenScale)} moved into the pool.`,
       quotePda: q.pubkey,
       rehearsal: false,
     });
@@ -35,7 +35,7 @@ export function buildEvents(chain: ChainJson | null): LedgerEvent[] {
         ts: issuedTs + 60,
         kind: "payment",
         title: "Buyer paid the merchant in full",
-        detail: `${fmtToken(q.tokenAmount, meta.symbol, q.displayScale)} paid directly to the merchant and registered against the quote.`,
+        detail: `${fmtToken(q.tokenAmount, meta.symbol, meta.tokenScale)} paid directly to the merchant and registered against the quote.`,
         quotePda: q.pubkey,
         tx: q.paymentTx ?? undefined,
         rehearsal: false,
@@ -62,7 +62,7 @@ export function buildEvents(chain: ChainJson | null): LedgerEvent[] {
           ...base,
           kind: "payout",
           title: "Pool paid the top-up",
-          detail: `The rate settled at ${rate}, under the floor, and the pool sent the merchant ${fmtToken(payout, meta.symbol, q.displayScale)} automatically.`,
+          detail: `The rate settled at ${rate}, under the floor, and the pool sent the merchant ${fmtToken(payout, meta.symbol, meta.tokenScale)} automatically.`,
         });
       } else {
         events.push({

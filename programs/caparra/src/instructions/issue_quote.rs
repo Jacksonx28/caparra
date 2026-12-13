@@ -10,6 +10,10 @@ use crate::{
 #[derive(Accounts)]
 #[instruction(quote_id: u64)]
 pub struct IssueQuote<'info> {
+    /// The pool's trusted rate attestor must approve every quote. A merchant
+    /// cannot choose an arbitrary reference rate against the pool's funds.
+    pub keeper: Signer<'info>,
+
     #[account(mut)]
     pub merchant: Signer<'info>,
 
@@ -17,7 +21,8 @@ pub struct IssueQuote<'info> {
         mut,
         seeds = [POOL_SEED, pool.mint.as_ref()],
         bump = pool.bump,
-        has_one = mint
+        has_one = mint,
+        has_one = vault
     )]
     pub pool: Account<'info, Pool>,
 
@@ -42,7 +47,9 @@ pub struct IssueQuote<'info> {
     #[account(
         mut,
         seeds = [VAULT_SEED, pool.key().as_ref()],
-        bump = pool.vault_bump
+        bump = pool.vault_bump,
+        token::mint = mint,
+        token::authority = pool
     )]
     pub vault: Account<'info, TokenAccount>,
 
@@ -61,6 +68,11 @@ pub fn handle_issue_quote(
     quote_snapshot_hash: [u8; 32],
 ) -> Result<()> {
     // ---- Validations -------------------------------------------------------
+    require_keys_eq!(
+        ctx.accounts.keeper.key(),
+        ctx.accounts.pool.keeper,
+        CaparraError::WrongKeeper
+    );
     require!(notional_ngn > 0, CaparraError::InvalidAmount);
     require!(quote_rate_scaled > 0, CaparraError::InvalidRate);
     require!(
@@ -74,9 +86,14 @@ pub fn handle_issue_quote(
     require!(window_seconds > 0, CaparraError::InvalidWindow);
 
     // ---- Derived amounts (u128 headroom, all checked) ----------------------
-    // token_amount = notional_ngn / quote_rate, with the rate scaled by 1e6.
+    // Both the notional and rate use 1e6 scaling, so their scales cancel.
+    // Convert the resulting whole-token amount to this mint's base units.
+    // WSOL has 9 decimals; using RATE_SCALE here undercharges it by 1,000x.
+    let mint_scale = 10u128
+        .checked_pow(ctx.accounts.mint.decimals as u32)
+        .ok_or(CaparraError::MathOverflow)?;
     let token_amount = (notional_ngn as u128)
-        .checked_mul(RATE_SCALE as u128)
+        .checked_mul(mint_scale)
         .ok_or(CaparraError::MathOverflow)?
         .checked_div(quote_rate_scaled as u128)
         .ok_or(CaparraError::MathOverflow)?;

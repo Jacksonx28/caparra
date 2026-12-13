@@ -123,19 +123,19 @@ async function drawCard(q: QuoteJson, inShort: string): Promise<Blob> {
   // snapshot rows
   const rows: [string, string][] = [
     ["Quoted rate", `${fmtRate(quoteRate)} per ${meta.symbol}`],
-    ["Amount paid", fmtToken(q.tokenAmount, meta.symbol, q.displayScale)],
+    ["Amount paid", fmtToken(q.tokenAmount, meta.symbol, meta.tokenScale)],
     ["Band", fmtBps(q.bandBps)],
     ["Floor rate", fmtRate(quoteRate * (1 - q.bandBps / 10000))],
     [
       "Premium into the pool",
-      `${fmtToken(q.premiumAmount, meta.symbol, q.displayScale)} (${(q.premiumBps / 100).toFixed(2)}%)`,
+      `${fmtToken(q.premiumAmount, meta.symbol, meta.tokenScale)} (${(q.premiumBps / 100).toFixed(2)}%)`,
     ],
   ];
   if (hasSettlement) {
     rows.push(["Settlement rate", `${fmtRate(rateFromScaled(q.settlementRateScaled))} per ${meta.symbol}`]);
     rows.push([
       "Pool top-up",
-      maths && maths.payout > 0 ? fmtToken(maths.payout, meta.symbol, q.displayScale) : "None needed",
+      maths && maths.payout > 0 ? fmtToken(maths.payout, meta.symbol, meta.tokenScale) : "None needed",
     ]);
   }
   for (const [label, value] of rows) {

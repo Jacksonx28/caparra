@@ -21,16 +21,20 @@ export function computePayout(
   bandBps: number,
   settlementRateScaled: number,
 ): PayoutResult {
-  const floorRateScaled = Math.floor(
-    (quoteRateScaled * (10_000 - bandBps)) / 10_000,
-  );
+  for (const value of [tokenAmount, quoteRateScaled, bandBps, settlementRateScaled]) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new RangeError("Payout inputs must be non-negative safe integers");
+  }
+  if (quoteRateScaled === 0 || settlementRateScaled === 0 || bandBps > 10_000) throw new RangeError("Invalid payout rate or band");
+  const denominator = BigInt(10_000);
+  const quoteRate = BigInt(quoteRateScaled);
+  const floorRateScaled = Number(quoteRate * BigInt(10_000 - bandBps) / denominator);
   if (settlementRateScaled >= floorRateScaled) {
     return { floorRateScaled, coveredRateScaled: settlementRateScaled, payout: 0, breached: false };
   }
-  const capRateScaled = Math.floor((quoteRateScaled * 9_000) / 10_000);
+  const capRateScaled = Number(quoteRate * BigInt(9_000) / denominator);
   const coveredRateScaled = Math.max(settlementRateScaled, capRateScaled);
   const shortfall = floorRateScaled - coveredRateScaled;
-  let payout = Math.floor((tokenAmount * shortfall) / coveredRateScaled);
+  let payout = Number(BigInt(tokenAmount) * BigInt(shortfall) / BigInt(coveredRateScaled));
   const worstCase = Math.floor(tokenAmount / 10);
   if (payout > worstCase) payout = worstCase;
   return { floorRateScaled, coveredRateScaled, payout, breached: true };
@@ -41,7 +45,10 @@ export function worstCase(tokenAmount: number): number {
 }
 
 export function premiumAmount(tokenAmount: number, premiumBps: number): number {
-  return Math.floor((tokenAmount * premiumBps) / 10_000);
+  if (!Number.isSafeInteger(tokenAmount) || tokenAmount < 0 || !Number.isSafeInteger(premiumBps) || premiumBps < 0 || premiumBps > 10_000) {
+    throw new RangeError("Invalid premium inputs");
+  }
+  return Number(BigInt(tokenAmount) * BigInt(premiumBps) / BigInt(10_000));
 }
 
 /**

@@ -3,15 +3,16 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { CREATABLE_MINTS, TOKENS, UNIT, explorerTx } from "@/lib/constants";
+import { CREATABLE_MINTS, TOKENS, explorerTx } from "@/lib/constants";
 import { fmtBps, fmtRate, fmtToken } from "@/lib/format";
 import { useChart, useRates } from "@/lib/hooks";
 import { derivePremium, medianWorstDrop72h, premiumAmount } from "@/lib/maths";
+import { tokenDecimalAmount } from "@/lib/token-units";
 import { cn } from "@/lib/utils";
 
 interface IssuedQuote {
   quotePda: string;
-  signature: string;
+  signature: string | null;
   rate: number;
   tokenAmount: number;
   premiumAmount: number;
@@ -47,6 +48,7 @@ export default function QuoteForm() {
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
+  const requestRef = useRef<{ params: string; quoteId: string } | null>(null);
   const uid = useId();
   const ids = { amount: `${uid}-amount`, band: `${uid}-band`, window: `${uid}-window` };
 
@@ -59,9 +61,10 @@ export default function QuoteForm() {
       ),
     [meta.symbol, chart],
   );
-  const notional = Math.max(0, Math.floor(Number(amount) || 0));
+  const entered = Math.floor(Number(amount));
+  const notional = Number.isSafeInteger(entered) && entered > 0 && entered <= 100_000_000 ? entered : 0;
   const tokenAmount =
-    rate && notional > 0 ? Math.floor((notional * UNIT) / rate) : 0;
+    rate && Number.isFinite(rate) && rate > 0 && notional > 0 ? Math.floor((notional * meta.tokenScale) / rate) : 0;
   const premium = premiumAmount(tokenAmount, derivation.premiumBps);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -70,7 +73,7 @@ export default function QuoteForm() {
     ? `https://dial.to/?action=solana-action:${encodeURIComponent(`${origin}/api/actions/pay/${issued.quotePda}`)}`
     : "";
   const solanaPayUrl = issued
-    ? `solana:${issued.merchant}?amount=${(issued.tokenAmount / UNIT).toFixed(6)}&spl-token=${issued.mint}&label=Caparra&message=${encodeURIComponent(`Caparra payment, quote ${issued.quotePda.slice(0, 8)}`)}`
+    ? `solana:${issued.merchant}?amount=${tokenDecimalAmount(issued.tokenAmount, TOKENS[issued.mint].decimals)}&spl-token=${issued.mint}&reference=${issued.quotePda}&label=Caparra&message=${encodeURIComponent(`Caparra payment, quote ${issued.quotePda.slice(0, 8)}`)}`
     : "";
 
   useEffect(() => {
@@ -96,13 +99,33 @@ export default function QuoteForm() {
     setError(null);
     setIssued(null);
     try {
+      const params = JSON.stringify({ mint, notionalNgn: notional, bandBps, windowSeconds });
+      if (!requestRef.current) {
+        try {
+          const stored = sessionStorage.getItem("caparra:pending-quote");
+          if (stored) requestRef.current = JSON.parse(stored);
+        } catch { /* The server still validates every request ID. */ }
+      }
+      if (requestRef.current?.params !== params) {
+        const random = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
+        requestRef.current = { params, quoteId: (BigInt(Date.now()) * BigInt(1_000_000) + BigInt(random)).toString() };
+      }
+      try { sessionStorage.setItem("caparra:pending-quote", JSON.stringify(requestRef.current)); } catch { /* Storage may be unavailable. */ }
       const res = await fetch("/api/issue-quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mint, notionalNgn: notional, bandBps, windowSeconds }),
+        body: JSON.stringify({ mint, notionalNgn: notional, bandBps, windowSeconds, quoteId: requestRef.current.quoteId }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Could not create the link");
+      if (!res.ok) {
+        if (res.status === 400 || res.status === 409) {
+          requestRef.current = null;
+          try { sessionStorage.removeItem("caparra:pending-quote"); } catch { /* Storage may be unavailable. */ }
+        }
+        throw new Error(json.error ?? "Could not create the link");
+      }
+      requestRef.current = null;
+      try { sessionStorage.removeItem("caparra:pending-quote"); } catch { /* Storage may be unavailable. */ }
       setIssued(json as IssuedQuote);
       // take keyboard and screen-reader users straight to the result
       requestAnimationFrame(() => doneRef.current?.focus());
@@ -234,10 +257,10 @@ export default function QuoteForm() {
               <>
                 <p className="text-sm text-ink">
                   At today&apos;s rate of {fmtRate(rate)} per {meta.symbol} (live from CoinGecko), the
-                  buyer pays <strong className="tabular-nums">{fmtToken(tokenAmount, meta.symbol)}</strong>.
+                  buyer pays <strong className="tabular-nums">{fmtToken(tokenAmount, meta.symbol, meta.tokenScale)}</strong>.
                   Your cover, the premium, costs{" "}
                   <strong className="tabular-nums">
-                    {fmtBps(derivation.premiumBps)} ({fmtToken(premium, meta.symbol)})
+                    {fmtBps(derivation.premiumBps)} ({fmtToken(premium, meta.symbol, meta.tokenScale)})
                   </strong>
                   , paid into the pool when the link is created.
                 </p>
@@ -304,7 +327,7 @@ export default function QuoteForm() {
               <div className="min-w-0 flex-1 space-y-3 text-sm">
                 <p className="text-ink">
                   The buyer pays{" "}
-                  <strong className="tabular-nums">{fmtToken(issued.tokenAmount, issued.symbol)}</strong>{" "}
+                  <strong className="tabular-nums">{fmtToken(issued.tokenAmount, issued.symbol, TOKENS[issued.mint].tokenScale)}</strong>{" "}
                   for a {""}
                   <strong>₦{notional.toLocaleString("en-NG")}</strong> price tag, at {fmtRate(issued.rate)} per{" "}
                   {issued.symbol}. If the rate is below{" "}
@@ -322,7 +345,7 @@ export default function QuoteForm() {
                   <Link href={issued.payPath} className="text-pine underline-offset-2 hover:underline">
                     Open the buyer view
                   </Link>
-                  <a href={explorerTx(issued.signature)} target="_blank" rel="noreferrer" className="text-pine underline-offset-2 hover:underline">
+                  <a href={issued.signature ? explorerTx(issued.signature) : `https://explorer.solana.com/address/${issued.quotePda}?cluster=devnet`} target="_blank" rel="noreferrer" className="text-pine underline-offset-2 hover:underline">
                     Quote transaction
                   </a>
                   <Link href={`/receipts/${issued.quotePda}`} className="text-pine underline-offset-2 hover:underline">

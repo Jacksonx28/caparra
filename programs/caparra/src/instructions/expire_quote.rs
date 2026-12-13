@@ -24,7 +24,8 @@ pub struct ExpireQuote<'info> {
         mut,
         seeds = [QUOTE_SEED, quote.merchant.as_ref(), quote.quote_id.to_le_bytes().as_ref()],
         bump = quote.bump,
-        constraint = quote.pool == pool.key() @ CaparraError::PaymentMismatch
+        constraint = quote.pool == pool.key() @ CaparraError::PaymentMismatch,
+        constraint = quote.mint == pool.mint @ CaparraError::PaymentMismatch
     )]
     pub quote: Account<'info, QuoteRecord>,
 }
@@ -53,6 +54,7 @@ pub fn handle_expire_quote(ctx: Context<ExpireQuote>) -> Result<()> {
             return err!(CaparraError::QuoteNotOpen)
         }
     }
+    require!(!ctx.accounts.quote.payment_registered, CaparraError::QuoteNotOpen);
 
     let quote = &ctx.accounts.quote;
     let worst_case = (quote.token_amount as u128)

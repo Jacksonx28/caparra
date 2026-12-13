@@ -63,7 +63,10 @@ async function main(): Promise<void> {
   const rates = new CoinGeckoRates(cfg.coingeckoApiKey);
   const simple = await rates.simplePriceNgn("solana");
   const quoteRateScaled = toScaledRate(simple.ngn);
-  const notionalNgn = Math.floor(simple.ngn) * targetTokenAmount;
+  if (!Number.isSafeInteger(targetTokenAmount) || targetTokenAmount <= 0) throw new Error("Invalid TARGET_TOKEN_AMOUNT");
+  // NGN and rate both use 1e6; wSOL base units use 1e9. Round the
+  // notional up so integer conversion does not underfund the target.
+  const notionalNgn = (BigInt(targetTokenAmount) * quoteRateScaled + 999_999_999n) / 1_000_000_000n;
   const quoteId = Math.floor(Date.now() / 1000);
   const quoteHash = snapshotHash({ endpoint: simple.endpoint, raw: simple.raw });
   const quoteKey = pda(
@@ -74,7 +77,7 @@ async function main(): Promise<void> {
   const issueTx = await program.methods
     .issueQuote(
       new BN(quoteId),
-      new BN(notionalNgn),
+      new BN(notionalNgn.toString()),
       new BN(quoteRateScaled.toString()),
       bandBps,
       premiumBps,
@@ -82,6 +85,7 @@ async function main(): Promise<void> {
       Array.from(quoteHash.bytes),
     )
     .accounts({
+      keeper: deployer.publicKey,
       merchant: merchant.publicKey,
       pool: solPoolKey,
       mint: NATIVE_MINT,
@@ -97,15 +101,15 @@ async function main(): Promise<void> {
   const issued = await program.account.quoteRecord.fetch(quoteKey);
   const tokenAmount = BigInt(issued.tokenAmount.toString());
 
-  const payTx = new Transaction().add(
-    createTransferInstruction(deployerWsolAta, merchantWsolAta, deployer.publicKey, tokenAmount, [], TOKEN_PROGRAM_ID),
-  );
+  const paymentInstruction = createTransferInstruction(deployerWsolAta, merchantWsolAta, deployer.publicKey, tokenAmount, [], TOKEN_PROGRAM_ID);
+  paymentInstruction.keys.push({ pubkey: quoteKey, isSigner: false, isWritable: false });
+  const payTx = new Transaction().add(paymentInstruction);
   const paymentSig = await sendAndConfirmHttp(connection, payTx, [deployer]);
 
   const paymentTxBytes = Array.from(anchor.utils.bytes.bs58.decode(paymentSig));
   const registerTx = await program.methods
     .registerPayment(deployer.publicKey, new BN(tokenAmount.toString()), paymentTxBytes)
-    .accounts({ registrar: deployer.publicKey, quote: quoteKey })
+    .accounts({ registrar: deployer.publicKey, pool: solPoolKey, quote: quoteKey })
     .transaction();
   const registerSig = await sendAndConfirmHttp(connection, registerTx, [deployer]);
 

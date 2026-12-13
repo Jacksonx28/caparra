@@ -11,6 +11,7 @@ export const RATE_SCALE = 1_000_000;
 
 /** Basis-point denominator used by the program. */
 export const BPS_DENOMINATOR = 10_000;
+export const U64_MAX = (1n << 64n) - 1n;
 
 /** Default divergence threshold from KEEPER.md: sources more than 1 percent
  *  apart means the keeper does not pay on that pass. */
@@ -24,7 +25,11 @@ export function toScaledRate(rateNgn: number): bigint {
   if (!Number.isFinite(rateNgn) || rateNgn <= 0) {
     throw new Error(`invalid rate: ${rateNgn}`);
   }
-  return BigInt(Math.round(rateNgn * RATE_SCALE));
+  const scaled = Math.round(rateNgn * RATE_SCALE);
+  if (!Number.isSafeInteger(scaled) || scaled <= 0) {
+    throw new Error("rate is outside the positive, exactly representable scaled range");
+  }
+  return BigInt(scaled);
 }
 
 /** Inverse of toScaledRate, for display and comparison only. */
@@ -34,7 +39,10 @@ export function fromScaledRate(scaled: bigint): number {
 
 /** With two sources, the rate used is the midpoint (KEEPER.md). */
 export function midpoint(a: number, b: number): number {
-  return (a + b) / 2;
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) {
+    throw new Error("midpoint needs two finite positive rates");
+  }
+  return a / 2 + b / 2;
 }
 
 /**
@@ -43,7 +51,7 @@ export function midpoint(a: number, b: number): number {
  * cannot change the result.
  */
 export function divergencePct(a: number, b: number): number {
-  if (!(a > 0) || !(b > 0)) {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !(a > 0) || !(b > 0)) {
     throw new Error(`divergence needs two positive rates, got ${a} and ${b}`);
   }
   return (Math.abs(a - b) / midpoint(a, b)) * 100;
@@ -59,6 +67,9 @@ export function isDiverged(
   b: number,
   thresholdPct: number = DEFAULT_DIVERGENCE_THRESHOLD_PCT,
 ): boolean {
+  if (!Number.isFinite(thresholdPct) || thresholdPct < 0) {
+    throw new Error("invalid divergence threshold");
+  }
   return divergencePct(a, b) > thresholdPct;
 }
 
@@ -68,6 +79,7 @@ export function isDiverged(
  * bit for bit.
  */
 export function floorRateScaled(quoteRateScaled: bigint, bandBps: number): bigint {
+  requirePositiveU64(quoteRateScaled, "quote rate");
   if (!Number.isInteger(bandBps) || bandBps < 0 || bandBps > BPS_DENOMINATOR) {
     throw new Error(`invalid band_bps: ${bandBps}`);
   }
@@ -93,6 +105,7 @@ export function evaluateSettlement(
   bandBps: number,
   settlementRateScaled: bigint,
 ): SettlementEvaluation {
+  requirePositiveU64(settlementRateScaled, "settlement rate");
   const floor = floorRateScaled(quoteRateScaled, bandBps);
   if (settlementRateScaled < floor) {
     return { decision: "breach", floorRateScaled: floor, breached: true };
@@ -101,6 +114,30 @@ export function evaluateSettlement(
     return { decision: "at_floor", floorRateScaled: floor, breached: false };
   }
   return { decision: "no_breach", floorRateScaled: floor, breached: false };
+}
+
+function requirePositiveU64(value: bigint, label: string): void {
+  if (value <= 0n || value > U64_MAX) throw new Error(`invalid ${label}`);
+}
+
+/** Reproduce both onchain caps and integer rounding, in raw token units. */
+export function payoutAmount(
+  tokenAmount: bigint,
+  quoteRateScaled: bigint,
+  bandBps: number,
+  settlementRateScaled: bigint,
+): bigint {
+  requirePositiveU64(tokenAmount, "token amount");
+  const evaluation = evaluateSettlement(quoteRateScaled, bandBps, settlementRateScaled);
+  if (!evaluation.breached) return 0n;
+  const capRate = (quoteRateScaled * 9_000n) / 10_000n;
+  const coveredRate = settlementRateScaled > capRate ? settlementRateScaled : capRate;
+  const shortfall = evaluation.floorRateScaled > coveredRate
+    ? evaluation.floorRateScaled - coveredRate
+    : 0n;
+  const raw = (tokenAmount * shortfall) / coveredRate;
+  const reserved = (tokenAmount * 1_000n) / 10_000n;
+  return raw < reserved ? raw : reserved;
 }
 
 /** Deterministic JSON: object keys sorted at every depth, so the same

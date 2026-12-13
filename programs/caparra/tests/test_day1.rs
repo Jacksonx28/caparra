@@ -82,6 +82,10 @@ fn send(
 /// Fresh SVM with the program loaded, a crafted mint, and an initialized pool
 /// whose vault holds `vault_funding` token units.
 fn setup(vault_funding: u64) -> Setup {
+    setup_with_decimals(vault_funding, 6)
+}
+
+fn setup_with_decimals(vault_funding: u64, decimals: u8) -> Setup {
     let program_id = caparra::id();
     let authority = Keypair::new();
     let keeper = Keypair::new();
@@ -95,13 +99,14 @@ fn setup(vault_funding: u64) -> Setup {
     ));
     svm.add_program(program_id, bytes).unwrap();
     svm.airdrop(&authority.pubkey(), 10_000_000_000).unwrap();
+    svm.airdrop(&keeper.pubkey(), 5_000_000_000).unwrap();
 
     // Craft the mint account directly (LiteSVM lets us write account state).
     svm.set_account(
         mint,
         Account {
             lamports: 10_000_000,
-            data: mint_data(6),
+            data: mint_data(decimals),
             owner: token_program_id(),
             executable: false,
             rent_epoch: 0,
@@ -204,6 +209,7 @@ fn issue_ix(
         }
         .data(),
         caparra::accounts::IssueQuote {
+            keeper: s.keeper.pubkey(),
             merchant: merchant.pubkey(),
             pool: s.pool,
             mint: s.mint,
@@ -243,8 +249,8 @@ fn quote_pda(program_id: &Pubkey, merchant: &Pubkey, quote_id: u64) -> Pubkey {
 
 // SOL/NGN 84,641 NGN per SOL, scaled by 1e6.
 const RATE_SOL_NGN: u64 = 84_641_000_000;
-// 84,641,000 NGN at that rate is exactly 1,000 token units
-// (token_amount = notional_ngn x 1e6 / quote_rate_scaled, per the worklist).
+// 84,641,000 micro-NGN at that rate is exactly 1,000 raw token units for
+// this six-decimal mint (notional_scaled x 10^6 / quote_rate_scaled).
 const NOTIONAL: u64 = 84_641_000;
 const TOKEN_AMOUNT: u64 = 1_000;
 const WORST_CASE: u64 = 100; // 10 percent slip cap
@@ -280,7 +286,7 @@ fn test_issue_quote_inside_gate() {
         250,
         72 * 3600,
     );
-    send(&mut s.svm, ix, &merchant, &[]).expect("issue inside the gate should succeed");
+    send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect("issue inside the gate should succeed");
 
     let quote_addr = quote_pda(&s.program_id, &merchant.pubkey(), 1);
     let quote = read_quote(&s.svm, &quote_addr);
@@ -330,7 +336,7 @@ fn test_issue_quote_gate_exceeded() {
         250,
         72 * 3600,
     );
-    let res = send(&mut s.svm, ix, &merchant, &[]);
+    let res = send(&mut s.svm, ix, &merchant, &[&s.keeper]);
     let err = res.expect_err("issue past the gate should fail");
     assert!(
         err.meta.logs.iter().any(|l| l.contains("GateExceeded")),
@@ -362,7 +368,7 @@ fn test_issue_quote_gate_is_cumulative() {
         250,
         72 * 3600,
     );
-    send(&mut s.svm, ix, &merchant, &[]).expect("first quote should succeed");
+    send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect("first quote should succeed");
 
     let ix = issue_ix(
         &s,
@@ -375,7 +381,7 @@ fn test_issue_quote_gate_is_cumulative() {
         250,
         72 * 3600,
     );
-    let res = send(&mut s.svm, ix, &merchant, &[]);
+    let res = send(&mut s.svm, ix, &merchant, &[&s.keeper]);
     assert!(res.is_err(), "second quote should breach the gate");
 
     let pool = read_pool(&s.svm, &s.pool);
@@ -390,36 +396,79 @@ fn test_issue_quote_validations() {
 
     // Premium below the floor (25 bps).
     let ix = issue_ix(&s, &merchant, merchant_ta, 11, NOTIONAL, RATE_SOL_NGN, 200, 24, 3600);
-    let err = send(&mut s.svm, ix, &merchant, &[]).expect_err("premium 24 bps should fail");
+    let err = send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect_err("premium 24 bps should fail");
     assert!(err.meta.logs.iter().any(|l| l.contains("BadPremiumBounds")), "logs: {:?}", err.meta.logs);
 
     // Premium above the cap (500 bps).
     let ix = issue_ix(&s, &merchant, merchant_ta, 12, NOTIONAL, RATE_SOL_NGN, 200, 501, 3600);
-    assert!(send(&mut s.svm, ix, &merchant, &[]).is_err());
+    assert!(send(&mut s.svm, ix, &merchant, &[&s.keeper]).is_err());
 
     // Premium at both bounds succeeds (fresh quote ids, small notional to stay
     // well inside the gate).
     for (id, premium) in [(13u64, 25u16), (14u64, 500u16)] {
         let ix = issue_ix(&s, &merchant, merchant_ta, id, 84_641, RATE_SOL_NGN, 200, premium, 3600);
-        send(&mut s.svm, ix, &merchant, &[]).expect("boundary premium should succeed");
+        send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect("boundary premium should succeed");
     }
 
     // Band below the floor (10 bps) and above the cap (1000 bps).
     let ix = issue_ix(&s, &merchant, merchant_ta, 15, NOTIONAL, RATE_SOL_NGN, 9, 250, 3600);
-    let err = send(&mut s.svm, ix, &merchant, &[]).expect_err("band 9 bps should fail");
+    let err = send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect_err("band 9 bps should fail");
     assert!(err.meta.logs.iter().any(|l| l.contains("BadBandBounds")), "logs: {:?}", err.meta.logs);
     let ix = issue_ix(&s, &merchant, merchant_ta, 16, NOTIONAL, RATE_SOL_NGN, 1001, 250, 3600);
-    assert!(send(&mut s.svm, ix, &merchant, &[]).is_err());
+    assert!(send(&mut s.svm, ix, &merchant, &[&s.keeper]).is_err());
 
     // Tight band at the floor (10 bps) is a feature, not an error.
     let ix = issue_ix(&s, &merchant, merchant_ta, 17, 84_641, RATE_SOL_NGN, 10, 250, 3600);
-    send(&mut s.svm, ix, &merchant, &[]).expect("band 10 bps should succeed");
+    send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect("band 10 bps should succeed");
 
     // Zero rate, zero notional, zero window.
     let ix = issue_ix(&s, &merchant, merchant_ta, 18, NOTIONAL, 0, 200, 250, 3600);
-    assert!(send(&mut s.svm, ix, &merchant, &[]).is_err());
+    assert!(send(&mut s.svm, ix, &merchant, &[&s.keeper]).is_err());
     let ix = issue_ix(&s, &merchant, merchant_ta, 19, 0, RATE_SOL_NGN, 200, 250, 3600);
-    assert!(send(&mut s.svm, ix, &merchant, &[]).is_err());
+    assert!(send(&mut s.svm, ix, &merchant, &[&s.keeper]).is_err());
     let ix = issue_ix(&s, &merchant, merchant_ta, 20, NOTIONAL, RATE_SOL_NGN, 200, 250, 0);
-    assert!(send(&mut s.svm, ix, &merchant, &[]).is_err());
+    assert!(send(&mut s.svm, ix, &merchant, &[&s.keeper]).is_err());
+}
+
+#[test]
+fn test_issue_quote_requires_the_pool_rate_attestor() {
+    let mut s = setup(1_000_000);
+    let (merchant, merchant_ta) = make_merchant(&mut s.svm, &s.mint, 10_000_000);
+    let mut ix = issue_ix(&s, &merchant, merchant_ta, 1, NOTIONAL, RATE_SOL_NGN, 200, 250, 3600);
+    // A merchant cannot approve a fabricated quote rate, even though they
+    // sign the premium transfer and pay the quote account's rent.
+    ix.accounts[0].pubkey = merchant.pubkey();
+    let err = send(&mut s.svm, ix, &merchant, &[]).expect_err("merchant cannot attest rate");
+    assert!(err.meta.logs.iter().any(|l| l.contains("WrongKeeper")), "logs: {:?}", err.meta.logs);
+    assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, 0);
+    assert_eq!(read_pool(&s.svm, &s.pool).total_quotes, 0);
+    assert_eq!(token_amount_of(&s.svm, &merchant_ta), 10_000_000);
+    assert!(s.svm.get_account(&quote_pda(&s.program_id, &merchant.pubkey(), 1)).is_none());
+}
+
+#[test]
+fn test_issue_quote_uses_mint_decimals_for_raw_token_amount() {
+    for (decimals, expected_tokens) in [(6u8, 1_000_000u64), (9u8, 1_000_000_000u64)] {
+        let mut s = setup_with_decimals(10_000_000_000, decimals);
+        let (merchant, merchant_ta) = make_merchant(&mut s.svm, &s.mint, 10_000_000_000);
+        // 100 NGN, stored in micro-NGN, at 100 NGN per whole token is one
+        // token: 1e6 raw units for USDC, 1e9 for WSOL.
+        let ix = issue_ix(&s, &merchant, merchant_ta, 1, 100_000_000, 100_000_000, 200, 250, 3600);
+        send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect("decimal-aware quote succeeds");
+        let quote = read_quote(&s.svm, &quote_pda(&s.program_id, &merchant.pubkey(), 1));
+        assert_eq!(quote.token_amount, expected_tokens);
+        assert_eq!(quote.premium_amount, expected_tokens / 40);
+        assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, expected_tokens / 10);
+        assert_eq!(token_amount_of(&s.svm, &merchant_ta), 10_000_000_000 - expected_tokens / 40);
+    }
+}
+
+#[test]
+fn test_issue_quote_rejects_unrepresentable_mint_decimals() {
+    let mut s = setup_with_decimals(1_000_000, 255);
+    let (merchant, merchant_ta) = make_merchant(&mut s.svm, &s.mint, 10_000_000);
+    let ix = issue_ix(&s, &merchant, merchant_ta, 1, NOTIONAL, RATE_SOL_NGN, 200, 250, 3600);
+    let err = send(&mut s.svm, ix, &merchant, &[&s.keeper]).expect_err("overflow must fail");
+    assert!(err.meta.logs.iter().any(|l| l.contains("MathOverflow")), "logs: {:?}", err.meta.logs);
+    assert_eq!(read_pool(&s.svm, &s.pool).open_exposure, 0);
 }
