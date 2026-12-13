@@ -54,20 +54,25 @@ async function drawCard(q: QuoteJson, inShort: string): Promise<Blob> {
   ctx.fillStyle = PINE;
   ctx.fillRect(0, 0, W, 210);
 
-  // the Catch: a diving line caught by an amber floor
-  ctx.strokeStyle = CREAM;
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(84, 62);
-  ctx.bezierCurveTo(140, 66, 150, 128, 196, 132);
-  ctx.stroke();
-  ctx.strokeStyle = OCHRE;
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.moveTo(76, 148);
-  ctx.lineTo(210, 148);
-  ctx.stroke();
+  // the actual Caparra mark (components/Logo.tsx paths, viewBox 16 20 60 58)
+  ctx.save();
+  ctx.translate(84, 46);
+  ctx.scale(118 / 58, 118 / 58);
+  ctx.translate(-16, -20);
+  ctx.fillStyle = CREAM;
+  ctx.fill(
+    new Path2D(
+      "M70.6 32.9 C62.5 26.6 52.4 25.2 44.9 28.6 C33.3 33.6 26.3 45.8 27.3 57.4 C28 64.2 31.8 68.9 36.3 71.6 L40 71.6 C34.8 68.6 30.8 63.4 29.9 56.8 C28.9 45.6 35.2 35 45.8 30.4 C53 27.4 62 28.4 70.4 33.4 Z",
+    ),
+  );
+  ctx.fill(
+    new Path2D(
+      "M18.1 22.4 C25 23.6 33 27 39 31.2 C48 37.4 55.6 44.6 60.6 52.4 C65.6 60 69.6 68 72 74.4 C69.4 68.4 64.6 60.4 59.6 53.2 C54.6 45.6 47 38.6 38.4 32.4 C32 28 25 24.4 18.1 22.4 Z",
+    ),
+  );
+  ctx.fillStyle = OCHRE;
+  ctx.fillRect(22.8, 71.6, 54.4, 3.9);
+  ctx.restore();
 
   ctx.fillStyle = CREAM;
   ctx.font = '600 64px "Bricolage Grotesque", sans-serif';
