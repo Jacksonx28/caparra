@@ -99,3 +99,23 @@ export async function fetchChain(): Promise<ChainJson> {
   quotes.sort((a, b) => Number(b.quoteId) - Number(a.quoteId) || b.windowEnd - a.windowEnd);
   return { pools, quotes, fetchedAt: Math.floor(Date.now() / 1000) };
 }
+
+/**
+ * One quote by PDA, with the read time. Retries a failed chain read before
+ * giving up, and keeps "the chain could not be read" distinct from "no such
+ * quote" so pages never answer a transient RPC failure with a 404.
+ */
+export async function fetchQuote(
+  pda: string,
+): Promise<{ quote: ChainJson["quotes"][number]; now: number } | "missing" | "unavailable"> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const chain = await fetchChain();
+      const quote = chain.quotes.find((q) => q.pubkey === pda);
+      return quote ? { quote, now: chain.fetchedAt } : "missing";
+    } catch {
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+    }
+  }
+  return "unavailable";
+}
