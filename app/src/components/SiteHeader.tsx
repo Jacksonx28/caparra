@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { LogoMark } from "./Logo";
-import DisconnectWallet from "./DisconnectWallet";
 
 const WalletMultiButton = dynamic(
   () =>
@@ -73,7 +72,6 @@ export default function SiteHeader() {
         </nav>
         <div className="hidden items-center gap-2 md:flex [&_.wallet-adapter-button]:h-11 [&_.wallet-adapter-button]:rounded-full [&_.wallet-adapter-button]:bg-ink [&_.wallet-adapter-button]:px-5 [&_.wallet-adapter-button]:text-sm">
           <WalletMultiButton />
-          <DisconnectWallet />
         </div>
         <button
           type="button"
@@ -112,7 +110,6 @@ export default function SiteHeader() {
             </ul>
             <div className="mt-4 flex flex-col gap-2 [&_.wallet-adapter-button]:h-12 [&_.wallet-adapter-button]:w-full [&_.wallet-adapter-button]:justify-center [&_.wallet-adapter-button]:rounded-full [&_.wallet-adapter-button]:bg-ink">
               <WalletMultiButton />
-              <DisconnectWallet className="w-full justify-center" />
             </div>
           </nav>
         </div>

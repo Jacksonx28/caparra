@@ -5,7 +5,6 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import QRCode from "qrcode";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import DisconnectWallet from "./DisconnectWallet";
 import { PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import {
   createAssociatedTokenAccountInstruction,
@@ -210,7 +209,6 @@ export default function PayView({ initialQuote, initialNow }: { initialQuote: Qu
             </p>
             <div className="flex flex-wrap items-center gap-2 [&_.wallet-adapter-button]:rounded-full [&_.wallet-adapter-button]:bg-ink">
               <WalletMultiButton />
-              <DisconnectWallet />
             </div>
             {wallet.publicKey && (
               <button
